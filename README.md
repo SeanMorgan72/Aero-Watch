@@ -4,7 +4,7 @@
 
 AeroWatch is a public, unclassified software engineering demonstration for ingesting simulated aerospace sensor telemetry, validating readings, detecting threshold violations, generating diagnostic alerts, and retaining historical results.
 
-> **Current project status:** the repository includes the implementation plans and a C++17 CMake application skeleton. The Python simulator, database implementation, tests, and advanced telemetry features remain planned.
+> **Current project status:** the repository includes the C++17 CMake application skeleton plus a dependency-free Python telemetry simulator for JSON Lines testing.
 
 ## Project Objectives
 
@@ -21,7 +21,7 @@ AeroWatch is a public, unclassified software engineering demonstration for inges
 
 | Feature | Intended behavior | Status |
 |---|---|---|
-| Telemetry simulation | Generate timestamped JSON readings for temperature, pressure, vibration, and voltage sensors | Planned |
+| Telemetry simulation | Generate timestamped JSON readings for temperature, pressure, vibration, and voltage sensors | Implemented |
 | Telemetry validation | Reject missing fields, malformed timestamps, unknown sensors, and invalid numeric values | Planned |
 | Threshold monitoring | Compare readings with configurable minimum and maximum sensor limits | Planned |
 | Anomaly detection | Classify readings as `NORMAL` or `ANOMALOUS` using deterministic rules | Planned |
@@ -170,6 +170,36 @@ After a successful build, run the executable from the project root:
 ```
 
 The current executable confirms that the C++17 application is built and ready for telemetry functionality.
+
+### Sensor telemetry simulator
+
+Generate 25 mixed-scenario JSON Lines records:
+
+```bash
+python3 simulator_cli.py generate --count 25 --interval 0.1 --seed 42
+```
+
+Pipe telemetry to the receiving interface:
+
+```bash
+python3 simulator_cli.py generate --count 25 --scenario normal |
+  python3 simulator_cli.py receive
+```
+
+Use TCP transmission for AeroWatch integration testing:
+
+```bash
+# Terminal 1
+python3 simulator_cli.py receive --input tcp --port 5055
+
+# Terminal 2
+python3 simulator_cli.py generate --count 10 --host 127.0.0.1 --port 5055
+```
+
+Supported CLI sensor types are `TEMPERATURE`, `PRESSURE`, `VIBRATION`, and `VOLTAGE`.
+Use `--types TEMPERATURE,VOLTAGE`, `--scenario abnormal`, or `--scenario normal`
+to control the generated data. Each record contains `sensor_id`, `timestamp`,
+`sensor_type`, and a finite numerical `value`.
 
 The intended telemetry input format is JSON:
 
