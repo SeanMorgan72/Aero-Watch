@@ -4,7 +4,7 @@
 
 AeroWatch is a public, unclassified software engineering demonstration for ingesting simulated aerospace sensor telemetry, validating readings, detecting threshold violations, generating diagnostic alerts, and retaining historical results.
 
-> **Current project status:** the repository is at a documentation and design baseline. The implementation plans, requirements, architecture, test strategy, and release plan are documented, but no C++ source, Python simulator, build configuration, tests, or database implementation are currently present in the repository.
+> **Current project status:** the repository includes the implementation plans and a C++17 CMake application skeleton. The Python simulator, database implementation, tests, and advanced telemetry features remain planned.
 
 ## Project Objectives
 
@@ -122,27 +122,54 @@ Aero-Watch/
 └── README.md
 ```
 
-These directories currently contain no implementation or build artifacts. This structure reflects the project plan rather than the existing code.
+The `src/` directory contains the initial C++ application entry point. The remaining component directories represent planned implementations and will be populated as development proceeds.
 
 ## Installation and Setup
-
-No reproducible build or installation commands are available yet because CMake configuration, source code, the simulator, database setup, and automation files have not been added.
 
 The documented prerequisite environment is:
 
 - Ubuntu Linux
-- GCC with C++17 support
-- CMake
-- Python 3
-- MySQL
-- GoogleTest
-- GitHub Actions for planned CI
+- A C++ compiler with C++17 support (GCC or Clang)
+- CMake 3.16 or newer
 
-Database setup details, compiler versions, dependency installation commands, configuration file locations, and run commands should not be assumed until implementation documentation is added.
+### Configure and build with CMake
+
+From the project root, create a clean out-of-source build directory and configure the project:
+
+```bash
+cmake -S . -B build
+```
+
+Compile the application:
+
+```bash
+cmake --build build
+```
+
+For a clean rebuild, remove the build directory before configuring:
+
+```bash
+rm -rf build
+cmake -S . -B build
+cmake --build build
+```
+
+Optionally select a specific build type:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+```
 
 ## Usage Instructions
 
-AeroWatch is planned to provide a command-line interface. No executable or current command-line invocation exists in this repository.
+After a successful build, run the executable from the project root:
+
+```bash
+./build/AeroWatch
+```
+
+The current executable confirms that the C++17 application is built and ready for telemetry functionality.
 
 The intended telemetry input format is JSON:
 
