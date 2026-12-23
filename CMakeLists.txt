@@ -18,3 +18,13 @@ target_include_directories(AeroWatch PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    enable_testing()
+    add_test(
+        NAME TelemetrySimulatorTests
+        COMMAND ${Python3_EXECUTABLE} -m unittest discover -s tests -p "test_*.py"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+endif()
+
