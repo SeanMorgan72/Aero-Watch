@@ -10,15 +10,18 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_executable(AeroWatch
-    src/main.cpp
+add_library(AeroWatchCore
     src/TelemetryRecord.cpp
     src/JsonLinesExporter.cpp
+    src/JsonLinesReader.cpp
 )
 
-target_include_directories(AeroWatch PRIVATE
+target_include_directories(AeroWatchCore PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
+
+add_executable(AeroWatch src/main.cpp)
+target_link_libraries(AeroWatch PRIVATE AeroWatchCore)
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
@@ -28,5 +31,13 @@ if(Python3_Interpreter_FOUND)
         COMMAND ${Python3_EXECUTABLE} -m unittest discover -s tests -p "test_*.py"
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
+endif()
+
+find_package(GTest QUIET)
+if(GTest_FOUND)
+    enable_testing()
+    add_executable(AeroWatchCppTests tests/JsonLinesReaderTests.cpp)
+    target_link_libraries(AeroWatchCppTests PRIVATE AeroWatchCore GTest::GTest GTest::Main)
+    add_test(NAME AeroWatchCppTests COMMAND AeroWatchCppTests)
 endif()
 
