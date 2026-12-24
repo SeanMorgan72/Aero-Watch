@@ -217,6 +217,10 @@ Supported CLI sensor types are `TEMPERATURE`, `PRESSURE`, `VIBRATION`, and `VOLT
 Use `--types TEMPERATURE,VOLTAGE`, `--scenario abnormal`, or `--scenario normal`
 to control the generated data. Each record contains `sensor_id`, `timestamp`,
 `sensor_type`, and a finite numerical `value`.
+Use `--anomaly-rate 0.25` to set anomalous probability in mixed mode and
+`--seed 42` for repeatable demonstrations. Custom thresholds can be supplied
+with repeated `--threshold TYPE=LOW,HIGH` options, for example:
+`--threshold TEMPERATURE=21,29 --threshold VIBRATION=0.5,3.5`.
 
 The intended telemetry input format is JSON:
 
