@@ -7,16 +7,31 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <optional>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
+#include <array>
+#include <algorithm>
+#include <cmath>
+#include <climits>
+#include <cctype>
 
 namespace {
 
 struct Options {
     std::size_t count = 10;
     std::string outputPath;
+    double anomalyRate = 0.15;
+    std::optional<unsigned int> seed;
+    std::array<std::pair<double, double>, 4> thresholds
+        {std::make_pair(20.0, 30.0),
+         std::make_pair(980.0, 1020.0),
+         std::make_pair(0.2, 4.0),
+         std::make_pair(11.8, 14.2)};
 };
 
 std::string utcTimestamp() {
@@ -49,12 +64,74 @@ std::size_t parseCount(const std::string& value) {
     return static_cast<std::size_t>(count);
 }
 
+double parseAnomalyRate(const std::string& value) {
+        std::size_t consumed = 0;
+        double rate = 0.0;
+        try {
+            rate = std::stod(value, &consumed);
+        } catch (...) {
+            throw std::invalid_argument("--anomaly-rate must be between 0.0 and 1.0");
+        }
+        if (consumed != value.size() || !std::isfinite(rate)
+            || rate < 0.0 || rate > 1.0) {
+            throw std::invalid_argument("--anomaly-rate must be between 0.0 and 1.0");
+        }
+        return rate;
+}
+
+unsigned int parseSeed(const std::string& value) {
+        std::size_t consumed = 0;
+        unsigned long long seed = 0;
+        try {
+            seed = std::stoull(value, &consumed);
+        } catch (...) {
+            throw std::invalid_argument("--seed must be a non-negative integer");
+        }
+        if (consumed != value.size() || seed > UINT_MAX) {
+            throw std::invalid_argument("--seed must be a non-negative integer");
+        }
+        return static_cast<unsigned int>(seed);
+}
+
+std::pair<double, double> parseThreshold(const std::string& value) {
+        const std::size_t comma = value.find(',');
+        if (comma == std::string::npos || value.find(',', comma + 1) != std::string::npos) {
+            throw std::invalid_argument("threshold must use LOW,HIGH");
+        }
+        std::size_t consumedLow = 0;
+        std::size_t consumedHigh = 0;
+        double low = 0.0;
+        double high = 0.0;
+        try {
+            low = std::stod(value.substr(0, comma), &consumedLow);
+            high = std::stod(value.substr(comma + 1), &consumedHigh);
+        } catch (...) {
+            throw std::invalid_argument("threshold must use LOW,HIGH");
+        }
+        if (consumedLow != comma || consumedHigh != value.size() - comma - 1
+            || !std::isfinite(low) || !std::isfinite(high) || !(low < high)) {
+            throw std::invalid_argument("threshold values must be finite and low must be less than high");
+        }
+        return {low, high};
+}
+
+std::size_t sensorIndex(const std::string& name) {
+        if (name == "TEMPERATURE") return 0;
+        if (name == "PRESSURE") return 1;
+        if (name == "VIBRATION") return 2;
+        if (name == "VOLTAGE") return 3;
+        throw std::invalid_argument("unknown sensor threshold type: " + name);
+}
+
 void printUsage(std::ostream& output) {
     output << "Usage: AeroWatch [generate|export|telemetry] [options]\n"
            << "Options:\n"
            << "  -o, --output, --file <path>  Write JSON Lines to a file\n"
            << "  --stdout                     Write JSON Lines to standard output\n"
            << "  -n, --count <count>          Number of telemetry records (default: 10)\n"
+           << "  --anomaly-rate <rate>        Fraction of mixed readings that are anomalous (0.0-1.0)\n"
+           << "  --seed <seed>                Seed for repeatable generated readings\n"
+           << "  --threshold <TYPE=LOW,HIGH>  Set a sensor threshold (repeatable)\n"
            << "  -h, --help                   Show this help\n";
 }
 
@@ -71,13 +148,28 @@ Options parseOptions(int argc, char* argv[]) {
             continue;
         }
         if (argument == "-o" || argument == "--output" || argument == "--file"
-            || argument == "-n" || argument == "--count") {
+            || argument == "-n" || argument == "--count"
+            || argument == "--anomaly-rate" || argument == "--seed"
+            || argument == "--threshold") {
             if (index + 1 >= argc) {
                 throw std::invalid_argument(argument + " requires a value");
             }
             const std::string value = argv[++index];
             if (argument == "-n" || argument == "--count") {
                 options.count = parseCount(value);
+            } else if (argument == "--anomaly-rate") {
+                options.anomalyRate = parseAnomalyRate(value);
+            } else if (argument == "--seed") {
+                options.seed = parseSeed(value);
+            } else if (argument == "--threshold") {
+                const std::size_t equals = value.find('=');
+                if (equals == std::string::npos) {
+                    throw std::invalid_argument("threshold must use TYPE=LOW,HIGH");
+                }
+                std::string sensor = value.substr(0, equals);
+                std::transform(sensor.begin(), sensor.end(), sensor.begin(), ::toupper);
+                options.thresholds[sensorIndex(sensor)] =
+                    parseThreshold(value.substr(equals + 1));
             } else {
                 options.outputPath = value == "-" ? std::string{} : value;
             }
@@ -89,6 +181,22 @@ Options parseOptions(int argc, char* argv[]) {
         } else if (argument.rfind("--count=", 0) == 0) {
             const std::size_t equals = argument.find('=');
             options.count = parseCount(argument.substr(equals + 1));
+        } else if (argument.rfind("--anomaly-rate=", 0) == 0) {
+            const std::size_t equals = argument.find('=');
+            options.anomalyRate = parseAnomalyRate(argument.substr(equals + 1));
+        } else if (argument.rfind("--seed=", 0) == 0) {
+            const std::size_t equals = argument.find('=');
+            options.seed = parseSeed(argument.substr(equals + 1));
+        } else if (argument.rfind("--threshold=", 0) == 0) {
+            const std::string value = argument.substr(argument.find('=') + 1);
+            const std::size_t equals = value.find('=');
+            if (equals == std::string::npos) {
+                throw std::invalid_argument("threshold must use TYPE=LOW,HIGH");
+            }
+            std::string sensor = value.substr(0, equals);
+            std::transform(sensor.begin(), sensor.end(), sensor.begin(), ::toupper);
+            options.thresholds[sensorIndex(sensor)] =
+                parseThreshold(value.substr(equals + 1));
         } else {
             throw std::invalid_argument("unknown argument: " + argument);
         }
@@ -97,10 +205,10 @@ Options parseOptions(int argc, char* argv[]) {
 }
 
 std::vector<aerowatch::TelemetryRecord> generateTelemetry(
-    std::size_t count) {
+    const Options& options) {
     const std::string timestamp = utcTimestamp();
     std::vector<aerowatch::TelemetryRecord> records;
-    records.reserve(count);
+    records.reserve(options.count);
 
     const char* sensorIds[] = {
         "TEMP-000001", "PRESS-000002", "VIBR-000003", "VOLT-000004"
@@ -108,12 +216,50 @@ std::vector<aerowatch::TelemetryRecord> generateTelemetry(
     const char* sensorTypes[] = {
         "TEMPERATURE", "PRESSURE", "VIBRATION", "VOLTAGE"
     };
-    const double values[] = {24.5, 1005.0, 1.25, 12.8};
+    std::mt19937 random(options.seed.value_or(
+        static_cast<unsigned int>(std::random_device{}())));
+    std::uniform_real_distribution<double> probability(0.0, 1.0);
+    const double noise[] = {0.6, 2.5, 0.25, 0.08};
 
-    for (std::size_t index = 0; index < count; ++index) {
+    for (std::size_t index = 0; index < options.count; ++index) {
         const std::size_t sensor = index % 4;
+        const double low = options.thresholds[sensor].first;
+        const double high = options.thresholds[sensor].second;
+        double value = 0.0;
+        if (probability(random) < options.anomalyRate) {
+            const double span = high - low;
+            if (sensor == 2) {
+                std::uniform_real_distribution<double> abnormal(high * 1.25, high * 2.0);
+                value = abnormal(random);
+            } else if (probability(random) < 0.5) {
+                std::uniform_real_distribution<double> abnormal(
+                    low - span * 0.25, low - span * 0.05);
+                value = abnormal(random);
+            } else {
+                std::uniform_real_distribution<double> abnormal(
+                    high + span * 0.05, high + span * 0.25);
+                value = abnormal(random);
+            }
+            std::normal_distribution<double> anomalyNoise(0.0, noise[sensor]);
+            value += anomalyNoise(random);
+            const double margin = std::max((high - low) * 0.01, 0.001);
+            if (value <= low) {
+                value = std::min(value, low - margin);
+            } else if (value >= high) {
+                value = std::max(value, high + margin);
+            } else {
+                value = (low - value <= value - high)
+                    ? low - margin : high + margin;
+            }
+        } else {
+            const double midpoint = (low + high) / 2.0;
+            std::normal_distribution<double> normal(midpoint, (high - low) * 0.12);
+            value = std::clamp(normal(random), low, high);
+            std::normal_distribution<double> normalNoise(0.0, noise[sensor]);
+            value = std::clamp(value + normalNoise(random), low, high);
+        }
         records.emplace_back(sensorIds[sensor], timestamp,
-                             sensorTypes[sensor], values[sensor]);
+                             sensorTypes[sensor], value);
     }
     return records;
 }
@@ -123,7 +269,7 @@ std::vector<aerowatch::TelemetryRecord> generateTelemetry(
 int main(int argc, char* argv[]) {
     try {
         const Options options = parseOptions(argc, argv);
-        const auto records = generateTelemetry(options.count);
+        const auto records = generateTelemetry(options);
 
         if (options.outputPath.empty()) {
             aerowatch::JsonLinesExporter exporter(std::cout);
