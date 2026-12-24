@@ -12,6 +12,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_executable(AeroWatch
     src/main.cpp
+    src/TelemetryRecord.cpp
+    src/JsonLinesExporter.cpp
 )
 
 target_include_directories(AeroWatch PRIVATE
