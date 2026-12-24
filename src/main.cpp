@@ -1,4 +1,5 @@
 #include "JsonLinesExporter.h"
+#include "JsonLinesReader.h"
 #include "TelemetryRecord.h"
 
 #include <chrono>
@@ -25,6 +26,8 @@ namespace {
 struct Options {
     std::size_t count = 10;
     std::string outputPath;
+    std::string inputPath;
+    bool ingest = false;
     double anomalyRate = 0.15;
     std::optional<unsigned int> seed;
     std::array<std::pair<double, double>, 4> thresholds
@@ -124,9 +127,10 @@ std::size_t sensorIndex(const std::string& name) {
 }
 
 void printUsage(std::ostream& output) {
-    output << "Usage: AeroWatch [generate|export|telemetry] [options]\n"
+    output << "Usage: AeroWatch [generate|export|telemetry|ingest] [options]\n"
            << "Options:\n"
            << "  -o, --output, --file <path>  Write JSON Lines to a file\n"
+           << "  -i, --input <path>           Read JSON Lines from a file (- for stdin)\n"
            << "  --stdout                     Write JSON Lines to standard output\n"
            << "  -n, --count <count>          Number of telemetry records (default: 10)\n"
            << "  --anomaly-rate <rate>        Fraction of mixed readings that are anomalous (0.0-1.0)\n"
@@ -147,7 +151,12 @@ Options parseOptions(int argc, char* argv[]) {
             || argument == "telemetry" || argument == "--stdout") {
             continue;
         }
+        if (argument == "ingest") {
+            options.ingest = true;
+            continue;
+        }
         if (argument == "-o" || argument == "--output" || argument == "--file"
+            || argument == "-i" || argument == "--input"
             || argument == "-n" || argument == "--count"
             || argument == "--anomaly-rate" || argument == "--seed"
             || argument == "--threshold") {
@@ -170,6 +179,8 @@ Options parseOptions(int argc, char* argv[]) {
                 std::transform(sensor.begin(), sensor.end(), sensor.begin(), ::toupper);
                 options.thresholds[sensorIndex(sensor)] =
                     parseThreshold(value.substr(equals + 1));
+            } else if (argument == "-i" || argument == "--input") {
+                options.inputPath = value == "-" ? std::string{} : value;
             } else {
                 options.outputPath = value == "-" ? std::string{} : value;
             }
@@ -178,6 +189,10 @@ Options parseOptions(int argc, char* argv[]) {
             const std::size_t equals = argument.find('=');
             const std::string value = argument.substr(equals + 1);
             options.outputPath = value == "-" ? std::string{} : value;
+        } else if (argument.rfind("--input=", 0) == 0) {
+            const std::size_t equals = argument.find('=');
+            const std::string value = argument.substr(equals + 1);
+            options.inputPath = value == "-" ? std::string{} : value;
         } else if (argument.rfind("--count=", 0) == 0) {
             const std::size_t equals = argument.find('=');
             options.count = parseCount(argument.substr(equals + 1));
@@ -269,6 +284,36 @@ std::vector<aerowatch::TelemetryRecord> generateTelemetry(
 int main(int argc, char* argv[]) {
     try {
         const Options options = parseOptions(argc, argv);
+
+        if (options.ingest) {
+            std::vector<aerowatch::TelemetryRecord> records;
+            if (!options.inputPath.empty()) {
+                std::ifstream input(options.inputPath);
+                if (!input) {
+                    throw std::runtime_error("unable to open input file: "
+                                             + options.inputPath);
+                }
+                aerowatch::readJsonLines(input, records, std::cerr);
+            } else {
+                aerowatch::readJsonLines(std::cin, records, std::cerr);
+            }
+
+            if (!options.outputPath.empty()) {
+                std::ofstream output(options.outputPath,
+                                     std::ios::out | std::ios::trunc);
+                if (!output) {
+                    throw std::runtime_error("unable to open output file: "
+                                             + options.outputPath);
+                }
+                aerowatch::JsonLinesExporter exporter(output);
+                exporter.writeAll(records);
+            } else {
+                aerowatch::JsonLinesExporter exporter(std::cout);
+                exporter.writeAll(records);
+            }
+            return 0;
+        }
+
         const auto records = generateTelemetry(options);
 
         if (options.outputPath.empty()) {
