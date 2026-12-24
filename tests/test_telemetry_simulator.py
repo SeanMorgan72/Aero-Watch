@@ -12,6 +12,84 @@ from simulator.transmission import receive_json_lines, transmit_json_lines
 
 
 class TelemetryGeneratorTests(unittest.TestCase):
+    def test_anomaly_rate_zero_and_one_are_exact(self):
+        normal = TelemetryGenerator(
+            seed=42,
+            sensor_types=[SensorType.TEMPERATURE],
+            scenario="mixed",
+            anomaly_rate=0.0,
+        )
+        normal_readings = [normal.generate() for _ in range(100)]
+        self.assertTrue(all(20.0 <= reading.value <= 30.0 for reading in normal_readings))
+
+        abnormal = TelemetryGenerator(
+            seed=42,
+            sensor_types=[SensorType.TEMPERATURE],
+            scenario="mixed",
+            anomaly_rate=1.0,
+        )
+        abnormal_readings = [abnormal.generate() for _ in range(100)]
+        self.assertTrue(
+            all(reading.value < 20.0 or reading.value > 30.0
+                for reading in abnormal_readings)
+        )
+
+    def test_mixed_anomaly_rate_is_reflected_by_generated_readings(self):
+        generator = TelemetryGenerator(
+            seed=123,
+            sensor_types=[SensorType.TEMPERATURE],
+            scenario="mixed",
+            anomaly_rate=0.25,
+        )
+        readings = [generator.generate() for _ in range(1000)]
+        anomaly_count = sum(
+            reading.value < 20.0 or reading.value > 30.0
+            for reading in readings
+        )
+        self.assertGreater(anomaly_count, 200)
+        self.assertLess(anomaly_count, 300)
+
+    def test_custom_thresholds_apply_to_normal_and_abnormal_readings(self):
+        thresholds = {SensorType.TEMPERATURE: (21.0, 29.0)}
+        normal = TelemetryGenerator(
+            seed=7,
+            sensor_types=[SensorType.TEMPERATURE],
+            scenario="normal",
+            thresholds=thresholds,
+        )
+        for _ in range(50):
+            reading = normal.generate()
+            self.assertGreaterEqual(reading.value, 21.0)
+            self.assertLessEqual(reading.value, 29.0)
+
+        abnormal = TelemetryGenerator(
+            seed=7,
+            sensor_types=[SensorType.TEMPERATURE],
+            scenario="abnormal",
+            thresholds=thresholds,
+        )
+        for _ in range(50):
+            reading = abnormal.generate()
+            self.assertTrue(reading.value < 21.0 or reading.value > 29.0)
+
+    def test_anomaly_rate_validation(self):
+        for invalid in (-0.01, 1.01, "0.5", True):
+            with self.assertRaisesRegex(ValueError, "anomaly_rate"):
+                TelemetryGenerator(anomaly_rate=invalid)
+
+    def test_threshold_validation_and_seed_reproducibility(self):
+        with self.assertRaisesRegex(ValueError, "low must be less"):
+            TelemetryGenerator(
+                thresholds={SensorType.TEMPERATURE: (30.0, 20.0)}
+            )
+
+        first = TelemetryGenerator(seed=99, anomaly_rate=0.4)
+        second = TelemetryGenerator(seed=99, anomaly_rate=0.4)
+        timestamp = datetime(2026, 12, 23, tzinfo=timezone.utc)
+        self.assertEqual(
+            [first.generate(timestamp).to_dict() for _ in range(20)],
+            [second.generate(timestamp).to_dict() for _ in range(20)],
+        )
     def test_supported_sensor_types_generate_realistic_records(self):
         generator = TelemetryGenerator(
             seed=42,
