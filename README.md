@@ -171,6 +171,23 @@ After a successful build, run the executable from the project root:
 
 The current executable confirms that the C++17 application is built and ready for telemetry functionality.
 
+The C++ application exports generated telemetry as JSON Lines. It writes to
+standard output by default:
+
+```bash
+./build/AeroWatch --count 25
+```
+
+Write the same JSON Lines records to a file with `--output`, `--file`, or `-o`:
+
+```bash
+./build/AeroWatch --count 25 --output telemetry.jsonl
+```
+
+Each line is a complete JSON object containing `sensor_id`, `timestamp`,
+`sensor_type`, and finite numeric `value` fields. Use `-n` or `--count` to
+control the number of generated records.
+
 ### Sensor telemetry simulator
 
 Generate 25 mixed-scenario JSON Lines records:
