@@ -30,7 +30,15 @@ def build_parser() -> argparse.ArgumentParser:
     generate.add_argument("--interval", type=float, default=1.0)
     generate.add_argument("--seed", type=int)
     generate.add_argument("--scenario", choices=("normal", "abnormal", "mixed"), default="mixed")
+    generate.add_argument("--anomaly-rate", type=float, default=0.15)
     generate.add_argument("--types", type=parse_types, default=tuple(SensorType))
+    generate.add_argument(
+        "--threshold",
+        action="append",
+        default=[],
+        metavar="TYPE=LOW,HIGH",
+        help="set a sensor threshold; repeat for multiple sensor types",
+    )
 
     generate.add_argument("--host")
     generate.add_argument("--port", type=int)
@@ -49,12 +57,25 @@ def main(argv=None) -> int:
         if args.command == "generate":
             if (args.host is None) != (args.port is None):
                 raise ValueError("--host and --port must be used together")
+            thresholds = {}
+            for threshold in args.threshold:
+                try:
+                    sensor_name, limits = threshold.split("=", 1)
+                    low, high = (float(item.strip()) for item in limits.split(",", 1))
+                    thresholds[SensorType(sensor_name.strip().upper())] = (low, high)
+                except (TypeError, ValueError) as exc:
+                    raise ValueError(
+                        "threshold must use TYPE=LOW,HIGH "
+                        "(TEMPERATURE,PRESSURE,VIBRATION,VOLTAGE)"
+                    ) from exc
             readings = generate_stream(
                 args.count,
                 args.interval,
                 args.seed,
                 args.types,
                 args.scenario,
+                args.anomaly_rate,
+                thresholds,
             )
             if args.host:
                 sent = send_tcp(readings, args.host, args.port)
