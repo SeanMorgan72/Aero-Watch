@@ -22,7 +22,7 @@ AeroWatch is a public, unclassified software engineering demonstration for inges
 | Feature | Intended behavior | Status |
 |---|---|---|
 | Telemetry simulation | Generate timestamped JSON readings for temperature, pressure, vibration, and voltage sensors | Implemented |
-| Telemetry validation | Reject missing fields, malformed timestamps, unknown sensors, and invalid numeric values | Planned |
+| Telemetry validation | Reject missing fields, malformed timestamps, unknown sensors, and invalid numeric values | Implemented |
 | Threshold monitoring | Compare readings with configurable minimum and maximum sensor limits | Planned |
 | Anomaly detection | Classify readings as `NORMAL` or `ANOMALOUS` using deterministic rules | Planned |
 | Alert management | Produce alerts with ID, sensor, timestamp, severity, value, range, and diagnostic description | Planned |
@@ -182,6 +182,14 @@ Write the same JSON Lines records to a file with `--output`, `--file`, or `-o`:
 
 ```bash
 ./build/AeroWatch --count 25 --output telemetry.jsonl
+```
+
+It also ingests JSON Lines from standard input or a file. Invalid records are
+reported with their line number and valid records continue to be processed:
+
+```bash
+cat telemetry.jsonl | ./build/AeroWatch ingest
+./build/AeroWatch ingest --input telemetry.jsonl --output accepted.jsonl
 ```
 
 Each line is a complete JSON object containing `sensor_id`, `timestamp`,
