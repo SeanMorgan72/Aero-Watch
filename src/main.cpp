@@ -1,5 +1,6 @@
 #include "JsonLinesExporter.h"
 #include "JsonLinesReader.h"
+#include "SensorConfig.h"
 #include "TelemetryRecord.h"
 
 #include <chrono>
@@ -27,6 +28,7 @@ struct Options {
     std::size_t count = 10;
     std::string outputPath;
     std::string inputPath;
+    std::string sensorConfigPath;
     bool ingest = false;
     double anomalyRate = 0.15;
     std::optional<unsigned int> seed;
@@ -136,6 +138,7 @@ void printUsage(std::ostream& output) {
            << "  --anomaly-rate <rate>        Fraction of mixed readings that are anomalous (0.0-1.0)\n"
            << "  --seed <seed>                Seed for repeatable generated readings\n"
            << "  --threshold <TYPE=LOW,HIGH>  Set a sensor threshold (repeatable)\n"
+           << "  --config <path>              Load sensor configuration from JSON\n"
            << "  -h, --help                   Show this help\n";
 }
 
@@ -159,7 +162,7 @@ Options parseOptions(int argc, char* argv[]) {
             || argument == "-i" || argument == "--input"
             || argument == "-n" || argument == "--count"
             || argument == "--anomaly-rate" || argument == "--seed"
-            || argument == "--threshold") {
+            || argument == "--threshold" || argument == "--config") {
             if (index + 1 >= argc) {
                 throw std::invalid_argument(argument + " requires a value");
             }
@@ -179,6 +182,8 @@ Options parseOptions(int argc, char* argv[]) {
                 std::transform(sensor.begin(), sensor.end(), sensor.begin(), ::toupper);
                 options.thresholds[sensorIndex(sensor)] =
                     parseThreshold(value.substr(equals + 1));
+            } else if (argument == "--config") {
+                options.sensorConfigPath = value;
             } else if (argument == "-i" || argument == "--input") {
                 options.inputPath = value == "-" ? std::string{} : value;
             } else {
@@ -202,6 +207,9 @@ Options parseOptions(int argc, char* argv[]) {
         } else if (argument.rfind("--seed=", 0) == 0) {
             const std::size_t equals = argument.find('=');
             options.seed = parseSeed(argument.substr(equals + 1));
+        } else if (argument.rfind("--config=", 0) == 0) {
+            const std::size_t equals = argument.find('=');
+            options.sensorConfigPath = argument.substr(equals + 1);
         } else if (argument.rfind("--threshold=", 0) == 0) {
             const std::string value = argument.substr(argument.find('=') + 1);
             const std::size_t equals = value.find('=');
@@ -283,7 +291,29 @@ std::vector<aerowatch::TelemetryRecord> generateTelemetry(
 
 int main(int argc, char* argv[]) {
     try {
-        const Options options = parseOptions(argc, argv);
+        Options options = parseOptions(argc, argv);
+        aerowatch::ConfigurationManager configurations;
+        if (!options.sensorConfigPath.empty()) {
+            configurations =
+                aerowatch::ConfigurationManager::loadFile(
+                    options.sensorConfigPath);
+            for (const aerowatch::SensorConfig& config
+                 : configurations.configurations()) {
+                if (!config.enabled()) {
+                    continue;
+                }
+                try {
+                    options.thresholds[
+                        sensorIndex(config.sensorType())] =
+                        {config.minimumThreshold(), config.maximumThreshold()};
+                } catch (const std::invalid_argument&) {
+                    throw std::invalid_argument(
+                        "sensor configuration for sensor '" + config.sensorId()
+                        + "' has unsupported sensor_type '"
+                        + config.sensorType() + "'");
+                }
+            }
+        }
 
         if (options.ingest) {
             std::vector<aerowatch::TelemetryRecord> records;
