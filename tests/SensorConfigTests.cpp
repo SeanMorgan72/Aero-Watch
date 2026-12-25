@@ -1,5 +1,14 @@
 #include "SensorConfig.h"
 
+/**
+ * @file SensorConfigTests.cpp
+ * @brief Tests sensor configuration loading and validation behavior.
+ *
+ * Covers supported JSON structures, threshold aliases, duplicate IDs, malformed
+ * JSON, missing fields, invalid values, and unavailable configuration files.
+ * Original author: Sean Morgan.
+ */
+
 #include <gtest/gtest.h>
 
 #include <cstdio>

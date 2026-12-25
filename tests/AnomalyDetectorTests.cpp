@@ -1,5 +1,15 @@
 #include "AnomalyDetector.h"
 
+/**
+ * @file AnomalyDetectorTests.cpp
+ * @brief Tests threshold classification and anomaly-detector error handling.
+ *
+ * Covers low, normal, and high readings, per-sensor configuration, boundary
+ * values, unknown sensors, and non-finite values. These tests verify the C++
+ * anomaly-detection subsystem.
+ * Original author: Sean Morgan.
+ */
+
 #include <gtest/gtest.h>
 
 #include <limits>

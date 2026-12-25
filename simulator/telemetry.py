@@ -1,4 +1,10 @@
-"""Telemetry record types and validation."""
+"""Telemetry record types and validation.
+
+Purpose: define sensor types, immutable reading records, JSON conversion, and
+validation for the Python telemetry simulator.
+Role: supplies the shared data model used by generation and transmission.
+Original author: Sean Morgan.
+"""
 
 from dataclasses import dataclass
 from datetime import datetime

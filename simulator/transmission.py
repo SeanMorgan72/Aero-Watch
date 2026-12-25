@@ -1,4 +1,11 @@
-"""Transmit and receive AeroWatch telemetry records."""
+"""Transmit and receive AeroWatch telemetry records.
+
+Purpose: serialize readings as JSON Lines and read or transport them over
+standard streams or TCP.
+Role: provides the Python simulator's input/output boundary for local and
+networked integration testing.
+Original author: Sean Morgan.
+"""
 
 import json
 import socket

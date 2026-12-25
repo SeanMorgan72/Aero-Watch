@@ -1,5 +1,15 @@
 #pragma once
 
+/**
+ * @file SensorConfig.h
+ * @brief Declares sensor threshold configuration and configuration management.
+ *
+ * Defines the per-sensor settings and indexed collection used throughout
+ * telemetry loading and anomaly evaluation. It also declares JSON file and
+ * stream loading interfaces for the C++ application.
+ * Original author: Sean Morgan.
+ */
+
 #include <cstddef>
 #include <iosfwd>
 #include <string>

@@ -1,6 +1,15 @@
 #include "JsonLinesReader.h"
 #include "TelemetryRecord.h"
 
+/**
+ * @file JsonLinesReaderTests.cpp
+ * @brief Tests JSON Lines parsing, validation, and resilient record ingestion.
+ *
+ * Verifies accepted records, malformed input handling, required fields, field
+ * formats, numeric constraints, and continued processing after invalid lines.
+ * Original author: Sean Morgan.
+ */
+
 #include <gtest/gtest.h>
 
 #include <limits>

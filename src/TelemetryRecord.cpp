@@ -1,5 +1,14 @@
 #include "TelemetryRecord.h"
 
+/**
+ * @file TelemetryRecord.cpp
+ * @brief Implements the telemetry record model and its validation rules.
+ *
+ * Owns telemetry fields and verifies sensor IDs, supported sensor types, ISO
+ * 8601 timestamps, and finite numeric readings for use across the C++ core.
+ * Original author: Sean Morgan.
+ */
+
 #include <cmath>
 #include <regex>
 #include <utility>

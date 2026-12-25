@@ -1,4 +1,10 @@
-"""Realistic sensor telemetry generation."""
+"""Realistic sensor telemetry generation.
+
+Purpose: generate reproducible normal, abnormal, and mixed sensor readings.
+Role: core scenario engine for the Python simulator and CLI, with configurable
+sensor types, thresholds, anomaly probability, timing, and random seeds.
+Original author: Sean Morgan.
+"""
 
 from datetime import datetime, timedelta, timezone
 import math

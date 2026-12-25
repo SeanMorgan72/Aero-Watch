@@ -1,4 +1,10 @@
-"""Command-line interface for the AeroWatch sensor telemetry simulator."""
+"""Command-line interface for the AeroWatch sensor telemetry simulator.
+
+Purpose: parse generator and receiver options and coordinate simulator streams.
+Role: user-facing entry point for JSON Lines and TCP telemetry demonstrations,
+with custom sensor thresholds and anomaly scenarios.
+Original author: Sean Morgan.
+"""
 
 import argparse
 import json

@@ -1,5 +1,15 @@
 #include "SensorConfig.h"
 
+/**
+ * @file SensorConfig.cpp
+ * @brief Implements sensor configuration loading and indexed lookup.
+ *
+ * Parses JSON sensor arrays or objects, validates fields and threshold ranges,
+ * rejects duplicate IDs, and builds ConfigurationManager instances for
+ * telemetry processing. It provides the C++ configuration subsystem.
+ * Original author: Sean Morgan.
+ */
+
 #include <nlohmann/json.hpp>
 
 #include <cmath>

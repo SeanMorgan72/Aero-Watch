@@ -1,3 +1,11 @@
+"""Python tests for AeroWatch telemetry generation and transmission.
+
+Purpose: verify scenario generation, validation, JSON Lines round trips, and
+abnormal/normal behavior.
+Role: unittest suite for the simulator package and CLI support components.
+Original author: Sean Morgan.
+"""
+
 import io
 import json
 import sys

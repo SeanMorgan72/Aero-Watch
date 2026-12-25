@@ -1,5 +1,15 @@
 #pragma once
 
+/**
+ * @file AnomalyDetector.h
+ * @brief Declares threshold-based sensor status evaluation.
+ *
+ * Provides the public anomaly-detection API used by the C++ application and
+ * tests to classify readings as low, normal, or high. This component is a core
+ * part of the telemetry-processing layer and consumes sensor configuration.
+ * Original author: Sean Morgan.
+ */
+
 #include "SensorConfig.h"
 #include "TelemetryRecord.h"
 

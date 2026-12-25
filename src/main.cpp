@@ -3,6 +3,16 @@
 #include "SensorConfig.h"
 #include "TelemetryRecord.h"
 
+/**
+ * @file main.cpp
+ * @brief Implements the AeroWatch command-line application entry point.
+ *
+ * Parses command options, generates or ingests telemetry, applies sensor
+ * configuration, and writes JSON Lines to files or standard output. This file
+ * integrates the C++ core components and is built as the AeroWatch executable.
+ * Original author: Sean Morgan.
+ */
+
 #include <chrono>
 #include <cstddef>
 #include <ctime>

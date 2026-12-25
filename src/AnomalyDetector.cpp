@@ -1,5 +1,15 @@
 #include "AnomalyDetector.h"
 
+/**
+ * @file AnomalyDetector.cpp
+ * @brief Implements threshold-based classification of sensor readings.
+ *
+ * Validates thresholds and readings, resolves sensor-specific configuration,
+ * and converts values into LOW, NORMAL, or HIGH statuses. This implementation
+ * forms the deterministic anomaly-processing behavior of AeroWatch.
+ * Original author: Sean Morgan.
+ */
+
 #include <cmath>
 #include <stdexcept>
 

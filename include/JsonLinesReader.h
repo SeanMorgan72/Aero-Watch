@@ -1,5 +1,15 @@
 #pragma once
 
+/**
+ * @file JsonLinesReader.h
+ * @brief Declares JSON Lines parsing and streaming input for telemetry.
+ *
+ * Provides reader and convenience APIs that validate individual records,
+ * continue past malformed input, and report rejected lines. This interface
+ * supplies validated telemetry to the C++ application and test suite.
+ * Original author: Sean Morgan.
+ */
+
 #include "TelemetryRecord.h"
 
 #include <cstddef>

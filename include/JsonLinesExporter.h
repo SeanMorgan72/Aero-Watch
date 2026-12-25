@@ -1,5 +1,15 @@
 #pragma once
 
+/**
+ * @file JsonLinesExporter.h
+ * @brief Declares JSON Lines serialization for telemetry records.
+ *
+ * Defines the exporter interface used to validate and write one or more
+ * TelemetryRecord values to output streams. It serves the C++ application's
+ * generation and ingest workflows and is implemented by JsonLinesExporter.cpp.
+ * Original author: Sean Morgan.
+ */
+
 #include "TelemetryRecord.h"
 
 #include <ostream>

@@ -1,5 +1,15 @@
 #include "JsonLinesExporter.h"
 
+/**
+ * @file JsonLinesExporter.cpp
+ * @brief Implements JSON Lines serialization for telemetry records.
+ *
+ * Escapes JSON strings, emits valid finite telemetry objects, and tracks the
+ * number of successfully exported records. It provides the C++ output adapter
+ * for files and standard output.
+ * Original author: Sean Morgan.
+ */
+
 #include <iomanip>
 #include <limits>
 #include <sstream>

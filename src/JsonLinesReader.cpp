@@ -1,5 +1,15 @@
 #include "JsonLinesReader.h"
 
+/**
+ * @file JsonLinesReader.cpp
+ * @brief Implements JSON Lines parsing and resilient telemetry ingestion.
+ *
+ * Parses and validates each input line, reports line-specific errors, and
+ * returns valid TelemetryRecord objects while allowing subsequent records to
+ * continue. It is the C++ input adapter used by the application entry point.
+ * Original author: Sean Morgan.
+ */
+
 #include <nlohmann/json.hpp>
 
 #include <cmath>
