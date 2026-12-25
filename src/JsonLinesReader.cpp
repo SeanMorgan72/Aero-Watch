@@ -71,7 +71,14 @@ bool parseRecord(const std::string& line,
     Json json;
     try {
         json = Json::parse(line);
-    } catch (const Json::parse_error&) {
+    } catch (const Json::out_of_range& outOfRange) {
+        if (outOfRange.id == 406) {
+            error = "invalid value: value must be a finite number";
+            return false;
+        }
+        error = "invalid JSON";
+        return false;
+    } catch (const Json::exception&) {
         error = "invalid JSON";
         return false;
     }
@@ -102,44 +109,62 @@ bool parseRecord(const std::string& line,
     }
 
     if (!json["sensor_id"].is_string()) {
-        error = "invalid sensor_id";
+        error = "invalid sensor_id: expected a string";
         return false;
     }
     const std::string sensorId = json["sensor_id"].get<std::string>();
+    if (sensorId.empty()) {
+        error = "invalid sensor_id: field must not be empty";
+        return false;
+    }
     if (!std::regex_match(sensorId, sensorIdPattern)) {
-        error = "invalid sensor_id";
+        error = "invalid sensor_id: expected format AAA-000000";
         return false;
     }
 
     if (!json["timestamp"].is_string()) {
-        error = "invalid timestamp";
+        error = "invalid timestamp: expected a string";
         return false;
     }
     const std::string timestamp = json["timestamp"].get<std::string>();
+    if (timestamp.empty()) {
+        error = "invalid timestamp: field must not be empty";
+        return false;
+    }
     if (!validTimestamp(timestamp)) {
-        error = "invalid timestamp";
+        error = "invalid timestamp: expected an ISO 8601 date-time";
         return false;
     }
 
     if (!json["sensor_type"].is_string()) {
-        error = "unknown sensor_type";
+        error = "invalid sensor_type: expected a string";
         return false;
     }
     const std::string sensorType = json["sensor_type"].get<std::string>();
+    if (sensorType.empty()) {
+        error = "invalid sensor_type: field must not be empty";
+        return false;
+    }
     if (sensorType != "TEMPERATURE" && sensorType != "PRESSURE"
         && sensorType != "VIBRATION" && sensorType != "VOLTAGE") {
-        error = "unknown sensor_type";
+        error = "unknown sensor_type: expected TEMPERATURE, PRESSURE, VIBRATION, or VOLTAGE";
         return false;
     }
 
     const Json& valueJson = json["value"];
     if (!valueJson.is_number() || valueJson.is_boolean()) {
-        error = "value must be a finite number";
+        error = "invalid value: value must be a numerical finite number";
         return false;
     }
-    double value = valueJson.get<double>();
+    double value;
+    try {
+        value = valueJson.get<double>();
+    } catch (const Json::exception&) {
+        error = "invalid value: value must be a numerical finite number";
+        return false;
+    }
     if (!std::isfinite(value)) {
-        error = "value must be a finite number";
+        error = "invalid value: value must be a finite number";
         return false;
     }
 
