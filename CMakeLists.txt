@@ -14,6 +14,7 @@ add_library(AeroWatchCore
     src/TelemetryRecord.cpp
     src/JsonLinesExporter.cpp
     src/JsonLinesReader.cpp
+    src/SensorConfig.cpp
 )
 
 target_include_directories(AeroWatchCore PUBLIC
@@ -36,7 +37,10 @@ endif()
 find_package(GTest QUIET)
 if(GTest_FOUND)
     enable_testing()
-    add_executable(AeroWatchCppTests tests/JsonLinesReaderTests.cpp)
+    add_executable(AeroWatchCppTests
+        tests/JsonLinesReaderTests.cpp
+        tests/SensorConfigTests.cpp
+    )
     target_link_libraries(AeroWatchCppTests PRIVATE AeroWatchCore GTest::GTest GTest::Main)
     add_test(NAME AeroWatchCppTests COMMAND AeroWatchCppTests)
 endif()
