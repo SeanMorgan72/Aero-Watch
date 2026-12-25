@@ -3,6 +3,7 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
 #include <sstream>
 #include <string>
 
@@ -62,4 +63,88 @@ TEST(JsonLinesReaderTests, ContinuesAfterInvalidRecord) {
     EXPECT_EQ(records.size(), 2u);
     EXPECT_EQ(reader.invalidRecordCount(), 1u);
     EXPECT_NE(errors.str().find("Line 1: invalid JSON"), std::string::npos);
+}
+
+TEST(JsonLinesReaderTests, RejectsInvalidSensorIdTypeAndFormat) {
+    for (const char* line : {
+        "{\"sensor_id\":123,\"timestamp\":\"2026-12-23T12:00:00Z\",\"sensor_type\":\"TEMPERATURE\",\"value\":25}",
+        "{\"sensor_id\":\"\",\"timestamp\":\"2026-12-23T12:00:00Z\",\"sensor_type\":\"TEMPERATURE\",\"value\":25}",
+        "{\"sensor_id\":\"temp-000001\",\"timestamp\":\"2026-12-23T12:00:00Z\",\"sensor_type\":\"TEMPERATURE\",\"value\":25}",
+    }) {
+        std::string error;
+        TelemetryRecord record("", "", "", 0.0);
+        EXPECT_FALSE(JsonLinesReader::parseLine(line, record, error));
+        EXPECT_NE(error.find("invalid sensor_id"), std::string::npos);
+    }
+}
+
+TEST(JsonLinesReaderTests, RejectsInvalidTimestampTypeAndFormat) {
+    for (const char* line : {
+        "{\"sensor_id\":\"TEMP-000001\",\"timestamp\":123,\"sensor_type\":\"TEMPERATURE\",\"value\":25}",
+        "{\"sensor_id\":\"TEMP-000001\",\"timestamp\":\"\",\"sensor_type\":\"TEMPERATURE\",\"value\":25}",
+        "{\"sensor_id\":\"TEMP-000001\",\"timestamp\":\"2026-02-30T12:00:00Z\",\"sensor_type\":\"TEMPERATURE\",\"value\":25}",
+        "{\"sensor_id\":\"TEMP-000001\",\"timestamp\":\"12/23/2026 12:00:00\",\"sensor_type\":\"TEMPERATURE\",\"value\":25}",
+    }) {
+        std::string error;
+        TelemetryRecord record("", "", "", 0.0);
+        EXPECT_FALSE(JsonLinesReader::parseLine(line, record, error));
+        EXPECT_NE(error.find("invalid timestamp"), std::string::npos);
+    }
+}
+
+TEST(JsonLinesReaderTests, RejectsInvalidSensorType) {
+    for (const char* line : {
+        "{\"sensor_id\":\"TEMP-000001\",\"timestamp\":\"2026-12-23T12:00:00Z\",\"sensor_type\":123,\"value\":25}",
+        "{\"sensor_id\":\"TEMP-000001\",\"timestamp\":\"2026-12-23T12:00:00Z\",\"sensor_type\":\"\",\"value\":25}",
+        "{\"sensor_id\":\"TEMP-000001\",\"timestamp\":\"2026-12-23T12:00:00Z\",\"sensor_type\":\"HUMIDITY\",\"value\":25}",
+    }) {
+        std::string error;
+        TelemetryRecord record("", "", "", 0.0);
+        EXPECT_FALSE(JsonLinesReader::parseLine(line, record, error));
+        EXPECT_TRUE(error.find("sensor_type") != std::string::npos);
+    }
+}
+
+TEST(JsonLinesReaderTests, RejectsInvalidValueTypesAndNonFiniteValues) {
+    for (const char* line : {
+        "{\"sensor_id\":\"TEMP-000001\",\"timestamp\":\"2026-12-23T12:00:00Z\",\"sensor_type\":\"TEMPERATURE\",\"value\":\"25\"}",
+        "{\"sensor_id\":\"TEMP-000001\",\"timestamp\":\"2026-12-23T12:00:00Z\",\"sensor_type\":\"TEMPERATURE\",\"value\":true}",
+        "{\"sensor_id\":\"TEMP-000001\",\"timestamp\":\"2026-12-23T12:00:00Z\",\"sensor_type\":\"TEMPERATURE\",\"value\":null}",
+        "{\"sensor_id\":\"TEMP-000001\",\"timestamp\":\"2026-12-23T12:00:00Z\",\"sensor_type\":\"TEMPERATURE\",\"value\":1e400}",
+    }) {
+        std::string error;
+        TelemetryRecord record("", "", "", 0.0);
+        EXPECT_FALSE(JsonLinesReader::parseLine(line, record, error));
+        EXPECT_TRUE(error.find("value") != std::string::npos);
+    }
+}
+
+TEST(JsonLinesReaderTests, RejectsNonObjectAndMissingMultipleFields) {
+    std::string error;
+    TelemetryRecord record("", "", "", 0.0);
+
+    EXPECT_FALSE(JsonLinesReader::parseLine("[]", record, error));
+    EXPECT_EQ(error, "telemetry record must be a JSON object");
+
+    EXPECT_FALSE(JsonLinesReader::parseLine(
+        "{\"sensor_id\":\"TEMP-000001\"}", record, error));
+    EXPECT_NE(error.find("missing required field(s): timestamp, sensor_type, value"),
+              std::string::npos);
+}
+
+TEST(TelemetryRecordTests, RejectsDirectlyConstructedInvalidRecords) {
+    EXPECT_FALSE(TelemetryRecord(" ", "", "", 0.0).isValid());
+    EXPECT_FALSE(TelemetryRecord(
+        "TEMP-000001", "2026-12-23", "TEMPERATURE", 25.0).isValid());
+    EXPECT_FALSE(TelemetryRecord(
+        "TEMP-000001", "2026-12-23T12:00:00Z", "HUMIDITY", 25.0).isValid());
+    EXPECT_FALSE(TelemetryRecord(
+        "TEMP-000001", "2026-12-23T12:00:00Z", "TEMPERATURE",
+        std::numeric_limits<double>::quiet_NaN()).isValid());
+    EXPECT_FALSE(TelemetryRecord(
+        "TEMP-000001", "2026-12-23T12:00:00Z", "TEMPERATURE",
+        std::numeric_limits<double>::infinity()).isValid());
+    EXPECT_FALSE(TelemetryRecord(
+        "TEMP-000001", "2026-12-23T12:00:00Z", "TEMPERATURE",
+        -std::numeric_limits<double>::infinity()).isValid());
 }
