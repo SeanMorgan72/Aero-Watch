@@ -355,7 +355,8 @@ int main(int argc, char* argv[]) {
                         const aerowatch::Alert alert =
                             alertManager.createAlert(
                                 record, status, *configuration);
-                        std::cerr << "Alert " << alert.alertId()
+                        std::cerr << "[" << alert.severity() << "] "
+                                  << "Alert " << alert.alertId()
                                   << ": " << alert.description() << '\n';
                     }
                 }
