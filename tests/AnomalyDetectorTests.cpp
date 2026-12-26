@@ -29,22 +29,22 @@ aerowatch::ConfigurationManager multipleSensorManager() {
 
 } // namespace
 
-TEST(AnomalyDetectorTests, ClassifiesBelowRangeAsLow) {
+TEST(AnomalyDetectorTests, ClassifiesBelowRangeAsBelowMinimum) {
     aerowatch::SensorConfig config(
         "TEMP-000001", "TEMPERATURE", 20.0, 30.0);
     aerowatch::AnomalyDetector detector;
 
     EXPECT_EQ(detector.evaluate(19.99, config),
-              aerowatch::SensorStatus::LOW);
+              aerowatch::DetectionStatus::BELOW_MINIMUM);
 }
 
-TEST(AnomalyDetectorTests, ClassifiesAboveRangeAsHigh) {
+TEST(AnomalyDetectorTests, ClassifiesAboveRangeAsAboveMaximum) {
     aerowatch::SensorConfig config(
         "TEMP-000001", "TEMPERATURE", 20.0, 30.0);
     aerowatch::AnomalyDetector detector;
 
     EXPECT_EQ(detector.evaluate(30.01, config),
-              aerowatch::SensorStatus::HIGH);
+              aerowatch::DetectionStatus::ABOVE_MAXIMUM);
 }
 
 TEST(AnomalyDetectorTests, ClassifiesInsideRangeAsNormal) {
@@ -53,7 +53,7 @@ TEST(AnomalyDetectorTests, ClassifiesInsideRangeAsNormal) {
     aerowatch::AnomalyDetector detector;
 
     EXPECT_EQ(detector.evaluate(25.0, config),
-              aerowatch::SensorStatus::NORMAL);
+              aerowatch::DetectionStatus::NORMAL);
 }
 
 TEST(AnomalyDetectorTests, TreatsBothBoundariesAsNormal) {
@@ -62,9 +62,9 @@ TEST(AnomalyDetectorTests, TreatsBothBoundariesAsNormal) {
     aerowatch::AnomalyDetector detector;
 
     EXPECT_EQ(detector.evaluate(20.0, config),
-              aerowatch::SensorStatus::NORMAL);
+              aerowatch::DetectionStatus::NORMAL);
     EXPECT_EQ(detector.evaluate(30.0, config),
-              aerowatch::SensorStatus::NORMAL);
+              aerowatch::DetectionStatus::NORMAL);
 }
 
 TEST(AnomalyDetectorTests, UsesEachSensorsOwnThresholds) {
@@ -82,13 +82,35 @@ TEST(AnomalyDetectorTests, UsesEachSensorsOwnThresholds) {
             "TEMPERATURE", 20.0),
     });
 
-    const std::vector<aerowatch::SensorStatus> results =
+    const std::vector<aerowatch::DetectionStatus> results =
         detector.evaluate(records, manager);
 
     ASSERT_EQ(results.size(), 3u);
-    EXPECT_EQ(results[0], aerowatch::SensorStatus::LOW);
-    EXPECT_EQ(results[1], aerowatch::SensorStatus::HIGH);
-    EXPECT_EQ(results[2], aerowatch::SensorStatus::NORMAL);
+    EXPECT_EQ(results[0], aerowatch::DetectionStatus::BELOW_MINIMUM);
+    EXPECT_EQ(results[1], aerowatch::DetectionStatus::ABOVE_MAXIMUM);
+    EXPECT_EQ(results[2], aerowatch::DetectionStatus::NORMAL);
+}
+
+TEST(AnomalyDetectorTests, ConvertsAllDetectionStatusesToOutput) {
+    EXPECT_EQ(aerowatch::AnomalyDetector::toString(
+                  aerowatch::DetectionStatus::NORMAL),
+              "NORMAL");
+    EXPECT_EQ(aerowatch::AnomalyDetector::toString(
+                  aerowatch::DetectionStatus::BELOW_MINIMUM),
+              "BELOW_MINIMUM");
+    EXPECT_EQ(aerowatch::AnomalyDetector::toString(
+                  aerowatch::DetectionStatus::ABOVE_MAXIMUM),
+              "ABOVE_MAXIMUM");
+
+    EXPECT_EQ(aerowatch::AnomalyDetector::toHumanReadableString(
+                  aerowatch::DetectionStatus::NORMAL),
+              "Normal");
+    EXPECT_EQ(aerowatch::AnomalyDetector::toHumanReadableString(
+                  aerowatch::DetectionStatus::BELOW_MINIMUM),
+              "Below minimum");
+    EXPECT_EQ(aerowatch::AnomalyDetector::toHumanReadableString(
+                  aerowatch::DetectionStatus::ABOVE_MAXIMUM),
+              "Above maximum");
 }
 
 TEST(AnomalyDetectorTests, RejectsUnknownSensorAndInvalidReading) {
