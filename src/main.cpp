@@ -2,6 +2,7 @@
 #include "JsonLinesReader.h"
 #include "AlertManager.h"
 #include "AnomalyDetector.h"
+#include "DiagnosticSummary.h"
 #include "SensorConfig.h"
 #include "TelemetryRecord.h"
 
@@ -138,6 +139,21 @@ std::size_t sensorIndex(const std::string& name) {
         if (name == "VIBRATION") return 2;
         if (name == "VOLTAGE") return 3;
         throw std::invalid_argument("unknown sensor threshold type: " + name);
+}
+
+void printLiveAlert(const aerowatch::Alert& alert,
+                    aerowatch::DetectionStatus status,
+                    std::ostream& output) {
+    output << "[ALERT] "
+           << "sensor_id=" << alert.sensorId()
+           << " | recorded_value=" << std::setprecision(12)
+           << alert.recordedValue()
+           << " | detection_status="
+           << aerowatch::AnomalyDetector::toString(status)
+           << " | severity=" << alert.severity()
+           << " | alert_id=" << alert.alertId()
+           << '\n';
+    output.flush();
 }
 
 void printUsage(std::ostream& output) {
@@ -329,38 +345,65 @@ int main(int argc, char* argv[]) {
 
         if (options.ingest) {
             std::vector<aerowatch::TelemetryRecord> records;
-            if (!options.inputPath.empty()) {
-                std::ifstream input(options.inputPath);
-                if (!input) {
-                    throw std::runtime_error("unable to open input file: "
-                                             + options.inputPath);
+            aerowatch::AlertManager alertManager;
+            aerowatch::DiagnosticSummary summary;
+            std::ifstream fileInput;
+            std::istream& input = [&]() -> std::istream& {
+                if (!options.inputPath.empty()) {
+                    fileInput.open(options.inputPath);
+                    if (!fileInput) {
+                        throw std::runtime_error("unable to open input file: "
+                                                 + options.inputPath);
+                    }
+                    return fileInput;
                 }
-                aerowatch::readJsonLines(input, records, std::cerr);
-            } else {
-                aerowatch::readJsonLines(std::cin, records, std::cerr);
-            }
+                return std::cin;
+            }();
+            aerowatch::JsonLinesReader reader(input, std::cerr);
+            aerowatch::TelemetryRecord record("", "", "", 0.0);
+            while (reader.read(record)) {
+                records.push_back(record);
 
-            if (!options.sensorConfigPath.empty()) {
-                aerowatch::AlertManager alertManager;
-                for (const aerowatch::TelemetryRecord& record : records) {
-                    const aerowatch::SensorConfig* configuration =
-                        configurations.find(record.sensorId());
-                    if (configuration == nullptr || !configuration->enabled()) {
-                        continue;
-                    }
-                    const aerowatch::DetectionStatus status =
-                        aerowatch::AnomalyDetector::evaluate(
-                            record, *configuration);
-                    if (status != aerowatch::DetectionStatus::NORMAL) {
-                        const aerowatch::Alert alert =
-                            alertManager.createAlert(
-                                record, status, *configuration);
-                        std::cerr << "[" << alert.severity() << "] "
-                                  << "Alert " << alert.alertId()
-                                  << ": " << alert.description() << '\n';
+                const aerowatch::SensorConfig* configured =
+                    configurations.find(record.sensorId());
+                aerowatch::DetectionStatus status =
+                    aerowatch::DetectionStatus::NORMAL;
+                if (configured != nullptr && configured->enabled()) {
+                    status = aerowatch::AnomalyDetector::evaluate(
+                        record, *configured);
+                } else if (configured == nullptr) {
+                    try {
+                        const std::size_t index = sensorIndex(record.sensorType());
+                        aerowatch::SensorConfig fallback(
+                            record.sensorId(), record.sensorType(),
+                            options.thresholds[index].first,
+                            options.thresholds[index].second);
+                        status = aerowatch::AnomalyDetector::evaluate(
+                            record, fallback);
+                        if (status != aerowatch::DetectionStatus::NORMAL) {
+                            const aerowatch::Alert alert =
+                                alertManager.createAlert(record, status, fallback);
+                            printLiveAlert(alert, status, std::cerr);
+                        }
+                    } catch (const std::invalid_argument&) {
+                        // Sensor type has already been validated by JsonLinesReader.
                     }
                 }
+
+                if (configured != nullptr && configured->enabled()
+                    && status != aerowatch::DetectionStatus::NORMAL) {
+                    const aerowatch::Alert alert =
+                        alertManager.createAlert(record, status, *configured);
+                    printLiveAlert(alert, status, std::cerr);
+                }
+
+                summary.record(record.sensorId(), record.value(), status);
+                if (status != aerowatch::DetectionStatus::NORMAL) {
+                    summary.print(std::cerr, false);
+                }
+                record = aerowatch::TelemetryRecord("", "", "", 0.0);
             }
+            summary.print(std::cerr, true);
 
             if (!options.outputPath.empty()) {
                 std::ofstream output(options.outputPath,
@@ -379,6 +422,43 @@ int main(int argc, char* argv[]) {
         }
 
         const auto records = generateTelemetry(options);
+
+        aerowatch::AlertManager alertManager;
+        aerowatch::DiagnosticSummary summary;
+        aerowatch::ConfigurationManager generatedConfigurations;
+        std::vector<aerowatch::SensorConfig> generatedConfigs;
+        const char* sensorIds[] = {
+            "TEMP-000001", "PRESS-000002", "VIBR-000003", "VOLT-000004"
+        };
+        const char* sensorTypes[] = {
+            "TEMPERATURE", "PRESSURE", "VIBRATION", "VOLTAGE"
+        };
+        for (std::size_t index = 0; index < 4; ++index) {
+            generatedConfigs.emplace_back(
+                sensorIds[index], sensorTypes[index],
+                options.thresholds[index].first,
+                options.thresholds[index].second);
+        }
+        generatedConfigurations =
+            aerowatch::ConfigurationManager(generatedConfigs);
+
+        for (const aerowatch::TelemetryRecord& record : records) {
+            const aerowatch::SensorConfig* configuration =
+                generatedConfigurations.find(record.sensorId());
+            if (configuration == nullptr) {
+                continue;
+            }
+            const aerowatch::DetectionStatus status =
+                aerowatch::AnomalyDetector::evaluate(record, *configuration);
+            summary.record(record.sensorId(), record.value(), status);
+            if (status != aerowatch::DetectionStatus::NORMAL) {
+                const aerowatch::Alert alert =
+                    alertManager.createAlert(record, status, *configuration);
+                printLiveAlert(alert, status, std::cerr);
+                summary.print(std::cerr, false);
+            }
+        }
+        summary.print(std::cerr, true);
 
         if (options.outputPath.empty()) {
             aerowatch::JsonLinesExporter exporter(std::cout);
