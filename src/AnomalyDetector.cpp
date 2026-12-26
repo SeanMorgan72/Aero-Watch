@@ -5,7 +5,8 @@
  * @brief Implements threshold-based classification of sensor readings.
  *
  * Validates thresholds and readings, resolves sensor-specific configuration,
- * and converts values into LOW, NORMAL, or HIGH statuses. This implementation
+ * and converts values into below-minimum, normal, or above-maximum statuses.
+ * This implementation
  * forms the deterministic anomaly-processing behavior of AeroWatch.
  * Original author: Sean Morgan.
  */
@@ -29,7 +30,7 @@ void validateThresholds(double minimum, double maximum) {
 
 } // namespace
 
-SensorStatus AnomalyDetector::evaluate(
+DetectionStatus AnomalyDetector::evaluate(
     double value,
     const SensorConfig& configuration) {
     return evaluate(value,
@@ -37,7 +38,7 @@ SensorStatus AnomalyDetector::evaluate(
                     configuration.maximumThreshold());
 }
 
-SensorStatus AnomalyDetector::evaluate(
+DetectionStatus AnomalyDetector::evaluate(
     const TelemetryRecord& record,
     const SensorConfig& configuration) {
     if (record.sensorId() != configuration.sensorId()) {
@@ -49,7 +50,7 @@ SensorStatus AnomalyDetector::evaluate(
     return evaluate(record.value(), configuration);
 }
 
-SensorStatus AnomalyDetector::evaluate(
+DetectionStatus AnomalyDetector::evaluate(
     const TelemetryRecord& record,
     const ConfigurationManager& manager) {
     const SensorConfig* configuration = manager.find(record.sensorId());
@@ -61,7 +62,7 @@ SensorStatus AnomalyDetector::evaluate(
     return evaluate(record, *configuration);
 }
 
-SensorStatus AnomalyDetector::evaluate(
+DetectionStatus AnomalyDetector::evaluate(
     double value,
     double minimum,
     double maximum) {
@@ -70,18 +71,18 @@ SensorStatus AnomalyDetector::evaluate(
     }
     validateThresholds(minimum, maximum);
     if (value < minimum) {
-        return SensorStatus::LOW;
+        return DetectionStatus::BELOW_MINIMUM;
     }
     if (value > maximum) {
-        return SensorStatus::HIGH;
+        return DetectionStatus::ABOVE_MAXIMUM;
     }
-    return SensorStatus::NORMAL;
+    return DetectionStatus::NORMAL;
 }
 
-std::vector<SensorStatus> AnomalyDetector::evaluate(
+std::vector<DetectionStatus> AnomalyDetector::evaluate(
     const std::vector<TelemetryRecord>& records,
     const ConfigurationManager& manager) {
-    std::vector<SensorStatus> results;
+    std::vector<DetectionStatus> results;
     results.reserve(records.size());
     for (const TelemetryRecord& record : records) {
         results.emplace_back(evaluate(record, manager));
@@ -89,22 +90,35 @@ std::vector<SensorStatus> AnomalyDetector::evaluate(
     return results;
 }
 
-SensorStatus AnomalyDetector::evaluateReading(
+DetectionStatus AnomalyDetector::evaluateReading(
     double value,
     const SensorConfig& configuration) {
     return AnomalyDetector{}.evaluate(value, configuration);
 }
 
-std::string AnomalyDetector::toString(SensorStatus status) {
+std::string AnomalyDetector::toString(DetectionStatus status) {
     switch (status) {
-    case SensorStatus::LOW:
-        return "LOW";
-    case SensorStatus::NORMAL:
+    case DetectionStatus::NORMAL:
         return "NORMAL";
-    case SensorStatus::HIGH:
-        return "HIGH";
+    case DetectionStatus::BELOW_MINIMUM:
+        return "BELOW_MINIMUM";
+    case DetectionStatus::ABOVE_MAXIMUM:
+        return "ABOVE_MAXIMUM";
     }
-    throw std::invalid_argument("unknown sensor status");
+    throw std::invalid_argument("unknown detection status");
+}
+
+std::string AnomalyDetector::toHumanReadableString(
+    DetectionStatus status) {
+    switch (status) {
+    case DetectionStatus::NORMAL:
+        return "Normal";
+    case DetectionStatus::BELOW_MINIMUM:
+        return "Below minimum";
+    case DetectionStatus::ABOVE_MAXIMUM:
+        return "Above maximum";
+    }
+    throw std::invalid_argument("unknown detection status");
 }
 
 } // namespace aerowatch
