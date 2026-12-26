@@ -19,6 +19,19 @@ namespace aerowatch {
 class AlertManager {
 public:
     AlertManager() = default;
+    explicit AlertManager(const SeverityRules& severityRules);
+    void setSeverityRules(const SeverityRules& severityRules);
+    const SeverityRules& severityRules() const noexcept;
+
+    static AlertSeverity classifySeverity(
+        const TelemetryRecord& record,
+        DetectionStatus status,
+        const SensorConfig& configuration);
+    static AlertSeverity classifySeverity(
+        const TelemetryRecord& record,
+        DetectionStatus status,
+        const SensorConfig& configuration,
+        const SeverityRules& rules);
 
     Alert createAlert(const TelemetryRecord& record,
                       DetectionStatus status);
@@ -57,6 +70,8 @@ private:
         const std::string& severity);
 
     std::vector<Alert> alerts_;
+    SeverityRules severityRules_;
+    bool severityRulesConfigured_ = false;
 };
 
 } // namespace aerowatch
