@@ -115,6 +115,50 @@ double parseFiniteNumber(const Json& json,
     return value;
 }
 
+SeverityRules parseSeverityRules(const Json& json,
+                                 const std::string& location) {
+    SeverityRules rules;
+    if (!json.is_object()) {
+        throw std::invalid_argument(
+            "invalid sensor configuration at " + location
+            + ": 'severity_rules' must be a JSON object");
+    }
+
+    const struct {
+        const char* name;
+        double* destination;
+    } fields[] = {
+        {"info_maximum", &rules.infoMaximum},
+        {"low_maximum", &rules.lowMaximum},
+        {"medium_maximum", &rules.mediumMaximum},
+        {"high_maximum", &rules.highMaximum},
+    };
+
+    for (const auto& field : fields) {
+        if (!json.contains(field.name)) {
+            continue;
+        }
+        const double value = parseFiniteNumber(
+            json[field.name], field.name,
+            location + ".severity_rules");
+        if (value < 0.0) {
+            throw std::invalid_argument(
+                "invalid sensor configuration at " + location
+                + ".severity_rules: '" + field.name
+                + "' must be a non-negative number");
+        }
+        *field.destination = value;
+    }
+
+    if (!rules.isValid()) {
+        throw std::invalid_argument(
+            "invalid sensor configuration at " + location
+            + ".severity_rules: thresholds must satisfy "
+            "0 <= info_maximum < low_maximum < medium_maximum < high_maximum");
+    }
+    return rules;
+}
+
 SensorConfig parseSensor(const Json& json,
                          const std::string& location,
                          const std::string& source) {
@@ -191,8 +235,16 @@ SensorConfig parseSensor(const Json& json,
         enabled = enabledJson.get<bool>();
     }
 
+    SeverityRules severityRules;
+    if (json.contains("severity_rules")) {
+        severityRules = parseSeverityRules(
+            json["severity_rules"], location);
+    }
+
     (void)source;
-    return SensorConfig(sensorId, sensorType, minimum, maximum, enabled);
+    return SensorConfig(
+        sensorId, sensorType, minimum, maximum,
+        severityRules, enabled);
 }
 
 ConfigurationManager parseConfigurations(const Json& json,
@@ -252,11 +304,25 @@ SensorConfig::SensorConfig(std::string sensorId,
                            double minimumThreshold,
                            double maximumThreshold,
                            bool enabled)
+    : SensorConfig(std::move(sensorId),
+                   std::move(sensorType),
+                   minimumThreshold,
+                   maximumThreshold,
+                   SeverityRules {},
+                   enabled) {}
+
+SensorConfig::SensorConfig(std::string sensorId,
+                           std::string sensorType,
+                           double minimumThreshold,
+                           double maximumThreshold,
+                           const SeverityRules& severityRules,
+                           bool enabled)
     : sensorId_(std::move(sensorId)),
       sensorType_(std::move(sensorType)),
       minimumThreshold_(minimumThreshold),
       maximumThreshold_(maximumThreshold),
-      enabled_(enabled) {}
+      enabled_(enabled),
+      severityRules_(severityRules) {}
 
 const std::string& SensorConfig::sensorId() const noexcept {
     return sensorId_;
@@ -280,12 +346,16 @@ double SensorConfig::maximum() const noexcept {
 bool SensorConfig::enabled() const noexcept {
     return enabled_;
 }
+const SeverityRules& SensorConfig::severityRules() const noexcept {
+    return severityRules_;
+}
 bool SensorConfig::isValid() const noexcept {
     return std::regex_match(sensorId_, sensorIdPattern)
         && validSensorType(sensorType_)
         && std::isfinite(minimumThreshold_)
         && std::isfinite(maximumThreshold_)
-        && minimumThreshold_ <= maximumThreshold_;
+        && minimumThreshold_ <= maximumThreshold_
+        && severityRules_.isValid();
 }
 
 ConfigurationManager::ConfigurationManager(
