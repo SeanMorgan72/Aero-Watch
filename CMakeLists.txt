@@ -18,6 +18,7 @@ add_library(AeroWatchCore
     src/AnomalyDetector.cpp
     src/Alert.cpp
     src/AlertManager.cpp
+    src/DiagnosticSummary.cpp
 )
 
 target_include_directories(AeroWatchCore PUBLIC
@@ -44,6 +45,7 @@ if(GTest_FOUND)
         tests/JsonLinesReaderTests.cpp
         tests/SensorConfigTests.cpp
         tests/AnomalyDetectorTests.cpp
+        tests/DiagnosticSummaryTests.cpp
     )
     target_link_libraries(AeroWatchCppTests PRIVATE AeroWatchCore GTest::GTest GTest::Main)
     add_test(NAME AeroWatchCppTests COMMAND AeroWatchCppTests)
