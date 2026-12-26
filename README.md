@@ -277,6 +277,13 @@ sensor JSON. Values are ratios of the threshold span:
 The CLI prints a bracketed severity label before each alert, for example
 `[CRITICAL] Alert ALERT-1: ...`.
 
+Ingested telemetry is evaluated as each JSON Lines record arrives. Live alerts
+are written to standard error and include the sensor identifier, recorded
+value, detection status, severity, and alert identifier. After each alert, the
+CLI refreshes a summary with the total alert count, below/above-threshold
+detection counts, and per-sensor reading and alert statistics. A final summary
+is printed when ingestion or generation completes.
+
 ## Testing Strategy
 
 The planned verification approach is:
