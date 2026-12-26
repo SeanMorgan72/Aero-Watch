@@ -5,7 +5,7 @@
  * @brief Declares threshold-based sensor status evaluation.
  *
  * Provides the public anomaly-detection API used by the C++ application and
- * tests to classify readings as low, normal, or high. This component is a core
+ * tests to classify readings as below minimum, normal, or above maximum. This component is a core
  * part of the telemetry-processing layer and consumes sensor configuration.
  * Original author: Sean Morgan.
  */
@@ -18,40 +18,46 @@
 
 namespace aerowatch {
 
-enum class SensorStatus {
-    LOW,
+enum class DetectionStatus {
     NORMAL,
-    HIGH
+    BELOW_MINIMUM,
+    ABOVE_MAXIMUM,
+    LOW = BELOW_MINIMUM,
+    HIGH = ABOVE_MAXIMUM
 };
 
-using ThresholdStatus = SensorStatus;
-using AnomalyStatus = SensorStatus;
-using ReadingStatus = SensorStatus;
+using SensorStatus = DetectionStatus;
+using ThresholdStatus = DetectionStatus;
+using AnomalyStatus = DetectionStatus;
+using ReadingStatus = DetectionStatus;
 
-inline constexpr SensorStatus LOW = SensorStatus::LOW;
-inline constexpr SensorStatus NORMAL = SensorStatus::NORMAL;
-inline constexpr SensorStatus HIGH = SensorStatus::HIGH;
+inline constexpr DetectionStatus NORMAL = DetectionStatus::NORMAL;
+inline constexpr DetectionStatus BELOW_MINIMUM = DetectionStatus::BELOW_MINIMUM;
+inline constexpr DetectionStatus ABOVE_MAXIMUM = DetectionStatus::ABOVE_MAXIMUM;
+inline constexpr DetectionStatus LOW = DetectionStatus::LOW;
+inline constexpr DetectionStatus HIGH = DetectionStatus::HIGH;
 
 class AnomalyDetector {
 public:
-    static SensorStatus evaluate(double value,
-                          const SensorConfig& configuration);
-    static SensorStatus evaluate(const TelemetryRecord& record,
-                          const SensorConfig& configuration);
-    static SensorStatus evaluate(const TelemetryRecord& record,
-                          const ConfigurationManager& manager);
-    static SensorStatus evaluate(double value,
-                          double minimum,
-                          double maximum);
+    static DetectionStatus evaluate(double value,
+                                    const SensorConfig& configuration);
+    static DetectionStatus evaluate(const TelemetryRecord& record,
+                                    const SensorConfig& configuration);
+    static DetectionStatus evaluate(const TelemetryRecord& record,
+                                    const ConfigurationManager& manager);
+    static DetectionStatus evaluate(double value,
+                                    double minimum,
+                                    double maximum);
 
-    static std::vector<SensorStatus> evaluate(
+    static std::vector<DetectionStatus> evaluate(
         const std::vector<TelemetryRecord>& records,
         const ConfigurationManager& manager);
 
-    static SensorStatus evaluateReading(
+    static DetectionStatus evaluateReading(
         double value,
         const SensorConfig& configuration);
-    static std::string toString(SensorStatus status);
+    static std::string toString(DetectionStatus status);
+    static std::string toHumanReadableString(DetectionStatus status);
 };
 
 } // namespace aerowatch
