@@ -55,6 +55,44 @@ TEST(SensorConfigTests, LoadsValidConfigurationFromSensorsObject) {
     std::filesystem::remove(path);
 }
 
+TEST(SensorConfigTests, LoadsCustomSeverityRules) {
+    std::istringstream input(
+        "{\"sensors\":[{"
+        "\"sensor_id\":\"TEMP-000001\","
+        "\"sensor_type\":\"TEMPERATURE\","
+        "\"min_threshold\":20.0,\"max_threshold\":30.0,"
+        "\"severity_rules\":{\"info_maximum\":0.02,"
+        "\"low_maximum\":0.08,\"medium_maximum\":0.20,"
+        "\"high_maximum\":0.40}"
+        "}]}");
+
+    aerowatch::ConfigurationManager manager =
+        aerowatch::ConfigurationManager::load(input, "severity-test.json");
+    const aerowatch::SensorConfig* config =
+        manager.find("TEMP-000001");
+    ASSERT_NE(config, nullptr);
+    EXPECT_DOUBLE_EQ(config->severityRules().infoMaximum, 0.02);
+    EXPECT_DOUBLE_EQ(config->severityRules().lowMaximum, 0.08);
+    EXPECT_DOUBLE_EQ(config->severityRules().mediumMaximum, 0.20);
+    EXPECT_DOUBLE_EQ(config->severityRules().highMaximum, 0.40);
+}
+
+TEST(SensorConfigTests, RejectsInvalidSeverityRuleOrdering) {
+    std::istringstream input(
+        "{\"sensors\":[{"
+        "\"sensor_id\":\"TEMP-000001\","
+        "\"sensor_type\":\"TEMPERATURE\","
+        "\"min_threshold\":20.0,\"max_threshold\":30.0,"
+        "\"severity_rules\":{\"info_maximum\":0.20,"
+        "\"low_maximum\":0.10,\"medium_maximum\":0.30,"
+        "\"high_maximum\":0.40}"
+        "}]}");
+
+    EXPECT_THROW(
+        aerowatch::ConfigurationManager::load(input, "severity-test.json"),
+        std::invalid_argument);
+}
+
 TEST(SensorConfigTests, LoadsValidTopLevelArray) {
     const std::filesystem::path path = writeConfig(
         "[{\"sensor_id\":\"VIBR-000003\",\"sensor_type\":\"VIBRATION\","
