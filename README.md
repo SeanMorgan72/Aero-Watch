@@ -23,9 +23,9 @@ AeroWatch is a public, unclassified software engineering demonstration for inges
 |---|---|---|
 | Telemetry simulation | Generate timestamped JSON readings for temperature, pressure, vibration, and voltage sensors | Implemented |
 | Telemetry validation | Reject missing fields, malformed timestamps, unknown sensors, and invalid numeric values | Implemented |
-| Threshold monitoring | Compare readings with configurable minimum and maximum sensor limits | Planned |
-| Anomaly detection | Classify readings as `NORMAL` or `ANOMALOUS` using deterministic rules | Planned |
-| Alert management | Produce alerts with ID, sensor, timestamp, severity, value, range, and diagnostic description | Planned |
+| Threshold monitoring | Compare readings with configurable minimum and maximum sensor limits | Implemented |
+| Anomaly detection | Classify readings as `NORMAL` or `ANOMALOUS` using deterministic rules | Implemented |
+| Alert management | Produce alerts with ID, sensor, timestamp, severity, value, range, and diagnostic description | Implemented |
 | Event logging | Record invalid input, anomaly detection, configuration problems, and processing errors | Planned |
 | Historical retrieval | Retrieve stored telemetry and alerts | Planned |
 | Data persistence | Store sensors, telemetry, and alerts | Planned |
@@ -241,7 +241,41 @@ The intended telemetry input format is JSON:
 }
 ```
 
-Supported sensor categories are temperature, pressure, vibration, and voltage. Planned alert severity values are `LOW`, `MEDIUM`, and `HIGH`, assigned by configurable rules.
+Supported sensor categories are temperature, pressure, vibration, and voltage.
+
+### Alert severity
+
+Anomalous readings are assigned `INFO`, `LOW`, `MEDIUM`, `HIGH`, or `CRITICAL`.
+Severity is based on the percentage deviation outside the configured sensor range:
+
+| Severity | Deviation from the nearest threshold |
+|---|---|
+| `INFO` | 0% through 5% of the threshold span |
+| `LOW` | greater than 5% through 10% |
+| `MEDIUM` | greater than 10% through 25% |
+| `HIGH` | greater than 25% through 50% |
+| `CRITICAL` | greater than 50% |
+
+The default thresholds can be overridden per sensor with `severity_rules` in
+sensor JSON. Values are ratios of the threshold span:
+
+```json
+{
+  "sensor_id": "TEMP-000001",
+  "sensor_type": "TEMPERATURE",
+  "min_threshold": 20.0,
+  "max_threshold": 30.0,
+  "severity_rules": {
+    "info_maximum": 0.05,
+    "low_maximum": 0.10,
+    "medium_maximum": 0.25,
+    "high_maximum": 0.50
+  }
+}
+```
+
+The CLI prints a bracketed severity label before each alert, for example
+`[CRITICAL] Alert ALERT-1: ...`.
 
 ## Testing Strategy
 
