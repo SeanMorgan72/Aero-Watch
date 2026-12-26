@@ -16,6 +16,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include "Alert.h"
+
 namespace aerowatch {
 
 class SensorConfig {
@@ -25,6 +27,12 @@ public:
                  double minimumThreshold,
                  double maximumThreshold,
                  bool enabled = true);
+    SensorConfig(std::string sensorId,
+                 std::string sensorType,
+                 double minimumThreshold,
+                 double maximumThreshold,
+                 const SeverityRules& severityRules,
+                 bool enabled = true);
 
     const std::string& sensorId() const noexcept;
     const std::string& sensorType() const noexcept;
@@ -33,6 +41,7 @@ public:
     double minimum() const noexcept;
     double maximum() const noexcept;
     bool enabled() const noexcept;
+    const SeverityRules& severityRules() const noexcept;
     bool isValid() const noexcept;
 
 private:
@@ -41,6 +50,7 @@ private:
     double minimumThreshold_;
     double maximumThreshold_;
     bool enabled_;
+    SeverityRules severityRules_;
 };
 
 using SensorConfiguration = SensorConfig;
