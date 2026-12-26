@@ -1,3 +1,4 @@
+#include "AlertManager.h"
 #include "AnomalyDetector.h"
 
 /**
@@ -221,4 +222,88 @@ TEST(AnomalyDetectorTests, RejectsInvalidThresholdInputs) {
         "TEMP-000001", "TEMPERATURE", nan, 30.0);
     EXPECT_THROW(detector.evaluate(25.0, invalidConfig),
                  std::invalid_argument);
+}
+
+TEST(AnomalyDetectorTests, CreatesCompleteAlertForBelowMinimumReading) {
+    aerowatch::SensorConfig config(
+        "TEMP-000001", "TEMPERATURE", 20.0, 30.0);
+    aerowatch::TelemetryRecord record(
+        "TEMP-000001", "2026-12-25T12:00:00Z",
+        "TEMPERATURE", 19.0);
+    aerowatch::AlertManager manager;
+
+    aerowatch::Alert alert =
+        manager.createAlert(record,
+                            aerowatch::DetectionStatus::BELOW_MINIMUM,
+                            config);
+
+    EXPECT_FALSE(alert.alertId().empty());
+    EXPECT_EQ(alert.sensorId(), "TEMP-000001");
+    EXPECT_DOUBLE_EQ(alert.recordedValue(), 19.0);
+    EXPECT_EQ(alert.timestamp(), "2026-12-25T12:00:00Z");
+    EXPECT_EQ(alert.sensorType(), "TEMPERATURE");
+    EXPECT_DOUBLE_EQ(alert.minimumThreshold(), 20.0);
+    EXPECT_DOUBLE_EQ(alert.maximumThreshold(), 30.0);
+    EXPECT_NE(alert.description().find("below the minimum threshold"),
+              std::string::npos);
+    EXPECT_NE(alert.description().find("TEMP-000001"),
+              std::string::npos);
+    EXPECT_EQ(manager.alerts().size(), 1u);
+}
+
+TEST(AnomalyDetectorTests, CreatesUniqueAlertsForRepeatedAnomalies) {
+    aerowatch::SensorConfig config(
+        "TEMP-000001", "TEMPERATURE", 20.0, 30.0);
+    aerowatch::TelemetryRecord record(
+        "TEMP-000001", "2026-12-25T12:00:00Z",
+        "TEMPERATURE", 31.0);
+    aerowatch::AlertManager manager;
+
+    aerowatch::Alert first =
+        manager.createAlert(record,
+                            aerowatch::DetectionStatus::ABOVE_MAXIMUM,
+                            config);
+    aerowatch::Alert second =
+        manager.createAlert(record,
+                            aerowatch::DetectionStatus::ABOVE_MAXIMUM,
+                            config);
+
+    EXPECT_NE(first.alertId(), second.alertId());
+    EXPECT_NE(first.description().find("above the maximum threshold"),
+              std::string::npos);
+}
+
+TEST(AnomalyDetectorTests, ProcessReturnsNoAlertForNormalResult) {
+    aerowatch::SensorConfig config(
+        "TEMP-000001", "TEMPERATURE", 20.0, 30.0);
+    aerowatch::TelemetryRecord record(
+        "TEMP-000001", "2026-12-25T12:00:00Z",
+        "TEMPERATURE", 25.0);
+    aerowatch::AlertManager manager;
+
+    EXPECT_FALSE(manager.process(
+        record, aerowatch::DetectionStatus::NORMAL, config).has_value());
+    EXPECT_TRUE(manager.alerts().empty());
+}
+
+TEST(AnomalyDetectorTests, GeneratesAlertsOnlyForAnomaliesAcrossRecords) {
+    aerowatch::ConfigurationManager managerConfig(
+        {aerowatch::SensorConfig(
+             "TEMP-000001", "TEMPERATURE", 20.0, 30.0)});
+    const std::vector<aerowatch::TelemetryRecord> records({
+        aerowatch::TelemetryRecord(
+            "TEMP-000001", "2026-12-25T12:00:00Z",
+            "TEMPERATURE", 25.0),
+        aerowatch::TelemetryRecord(
+            "TEMP-000001", "2026-12-25T12:00:01Z",
+            "TEMPERATURE", 19.0),
+    });
+    aerowatch::AlertManager alerts;
+
+    const std::vector<aerowatch::Alert> generated =
+        alerts.createAlerts(records, managerConfig);
+
+    ASSERT_EQ(generated.size(), 1u);
+    EXPECT_EQ(generated.front().sensorId(), "TEMP-000001");
+    EXPECT_EQ(generated.front().recordedValue(), 19.0);
 }
