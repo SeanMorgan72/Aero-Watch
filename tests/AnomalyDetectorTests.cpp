@@ -307,3 +307,77 @@ TEST(AnomalyDetectorTests, GeneratesAlertsOnlyForAnomaliesAcrossRecords) {
     EXPECT_EQ(generated.front().sensorId(), "TEMP-000001");
     EXPECT_EQ(generated.front().recordedValue(), 19.0);
 }
+
+TEST(AnomalyDetectorTests, ConvertsAndValidatesFiveAlertSeverityLevels) {
+    const aerowatch::AlertSeverity severities[] = {
+        aerowatch::AlertSeverity::INFO,
+        aerowatch::AlertSeverity::LOW,
+        aerowatch::AlertSeverity::MEDIUM,
+        aerowatch::AlertSeverity::HIGH,
+        aerowatch::AlertSeverity::CRITICAL,
+    };
+    const char* names[] = {"INFO", "LOW", "MEDIUM", "HIGH", "CRITICAL"};
+    for (std::size_t index = 0; index < 5u; ++index) {
+        EXPECT_EQ(aerowatch::Alert::severityToString(severities[index]),
+                  names[index]);
+        EXPECT_EQ(aerowatch::Alert::severityFromString(names[index]),
+                  severities[index]);
+    }
+    EXPECT_THROW(aerowatch::Alert::severityFromString("UNKNOWN"),
+                 std::invalid_argument);
+}
+
+TEST(AnomalyDetectorTests, AssignsSeverityFromDeviationRules) {
+    aerowatch::SensorConfig config(
+        "TEMP-000001", "TEMPERATURE", 20.0, 30.0);
+    aerowatch::AlertManager manager;
+
+    const aerowatch::TelemetryRecord info(
+        "TEMP-000001", "2026-12-25T12:00:00Z", "TEMPERATURE", 30.4);
+    const aerowatch::TelemetryRecord low(
+        "TEMP-000001", "2026-12-25T12:00:01Z", "TEMPERATURE", 30.8);
+    const aerowatch::TelemetryRecord medium(
+        "TEMP-000001", "2026-12-25T12:00:02Z", "TEMPERATURE", 32.0);
+    const aerowatch::TelemetryRecord high(
+        "TEMP-000001", "2026-12-25T12:00:03Z", "TEMPERATURE", 34.0);
+    const aerowatch::TelemetryRecord critical(
+        "TEMP-000001", "2026-12-25T12:00:04Z", "TEMPERATURE", 36.0);
+
+    EXPECT_EQ(aerowatch::AlertManager::classifySeverity(
+                  info, aerowatch::DetectionStatus::ABOVE_MAXIMUM, config),
+              aerowatch::AlertSeverity::INFO);
+    EXPECT_EQ(aerowatch::AlertManager::classifySeverity(
+                  low, aerowatch::DetectionStatus::ABOVE_MAXIMUM, config),
+              aerowatch::AlertSeverity::LOW);
+    EXPECT_EQ(aerowatch::AlertManager::classifySeverity(
+                  medium, aerowatch::DetectionStatus::ABOVE_MAXIMUM, config),
+              aerowatch::AlertSeverity::MEDIUM);
+    EXPECT_EQ(aerowatch::AlertManager::classifySeverity(
+                  high, aerowatch::DetectionStatus::ABOVE_MAXIMUM, config),
+              aerowatch::AlertSeverity::HIGH);
+    EXPECT_EQ(aerowatch::AlertManager::classifySeverity(
+                  critical, aerowatch::DetectionStatus::ABOVE_MAXIMUM, config),
+              aerowatch::AlertSeverity::CRITICAL);
+}
+
+TEST(AnomalyDetectorTests, SupportsCustomSeverityRules) {
+    aerowatch::SeverityRules rules;
+    rules.infoMaximum = 0.0;
+    rules.lowMaximum = 0.05;
+    rules.mediumMaximum = 0.10;
+    rules.highMaximum = 0.20;
+    aerowatch::SensorConfig config(
+        "TEMP-000001", "TEMPERATURE", 20.0, 30.0,
+        rules);
+    aerowatch::TelemetryRecord record(
+        "TEMP-000001", "2026-12-25T12:00:00Z",
+        "TEMPERATURE", 33.0);
+    aerowatch::AlertManager manager;
+
+    aerowatch::Alert alert = manager.createAlert(
+        record, aerowatch::DetectionStatus::ABOVE_MAXIMUM, config);
+    EXPECT_EQ(alert.severity(), "CRITICAL");
+
+    aerowatch::AlertManager customManager(rules);
+    EXPECT_TRUE(customManager.severityRules().isValid());
+}
