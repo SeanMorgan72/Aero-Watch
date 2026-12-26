@@ -1,9 +1,11 @@
 #include "AlertManager.h"
 
 #include <atomic>
+#include <algorithm>
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
+#include <cmath>
 
 namespace aerowatch {
 namespace {
@@ -17,6 +19,77 @@ std::string formatValue(double value) {
 }
 
 } // namespace
+
+AlertManager::AlertManager(const SeverityRules& severityRules)
+    : severityRules_(severityRules),
+      severityRulesConfigured_(true) {
+    if (!severityRules_.isValid()) {
+        throw std::invalid_argument("invalid severity classification rules");
+    }
+}
+
+void AlertManager::setSeverityRules(const SeverityRules& severityRules) {
+    if (!severityRules.isValid()) {
+        throw std::invalid_argument("invalid severity classification rules");
+    }
+    severityRules_ = severityRules;
+    severityRulesConfigured_ = true;
+}
+
+const SeverityRules& AlertManager::severityRules() const noexcept {
+    return severityRules_;
+}
+
+AlertSeverity AlertManager::classifySeverity(
+    const TelemetryRecord& record,
+    DetectionStatus status,
+    const SensorConfig& configuration) {
+    return classifySeverity(
+        record, status, configuration, configuration.severityRules());
+}
+
+AlertSeverity AlertManager::classifySeverity(
+    const TelemetryRecord& record,
+    DetectionStatus status,
+    const SensorConfig& configuration,
+    const SeverityRules& rules) {
+    if (!rules.isValid()) {
+        throw std::invalid_argument("invalid severity classification rules");
+    }
+    if (status == DetectionStatus::NORMAL) {
+        return AlertSeverity::INFO;
+    }
+    if (status != DetectionStatus::BELOW_MINIMUM
+        && status != DetectionStatus::ABOVE_MAXIMUM) {
+        throw std::invalid_argument("unknown anomaly status");
+    }
+
+    const double minimum = configuration.minimumThreshold();
+    const double maximum = configuration.maximumThreshold();
+    const double deviation = status == DetectionStatus::BELOW_MINIMUM
+        ? minimum - record.value()
+        : record.value() - maximum;
+    double span = maximum - minimum;
+    if (span == 0.0) {
+        span = std::max(1.0, std::max(std::abs(minimum),
+                                      std::abs(maximum)));
+    }
+    const double ratio = std::max(0.0, deviation) / span;
+
+    if (ratio <= rules.infoMaximum) {
+        return AlertSeverity::INFO;
+    }
+    if (ratio <= rules.lowMaximum) {
+        return AlertSeverity::LOW;
+    }
+    if (ratio <= rules.mediumMaximum) {
+        return AlertSeverity::MEDIUM;
+    }
+    if (ratio <= rules.highMaximum) {
+        return AlertSeverity::HIGH;
+    }
+    return AlertSeverity::CRITICAL;
+}
 
 std::string AlertManager::nextAlertId() {
     const unsigned long long sequence = ++alertSequence;
@@ -90,8 +163,12 @@ Alert AlertManager::createAlert(
     const TelemetryRecord& record,
     DetectionStatus status,
     const SensorConfig& configuration) {
-    const std::string severity =
-        status == DetectionStatus::ABOVE_MAXIMUM ? "HIGH" : "MEDIUM";
+    const AlertSeverity classified = severityRulesConfigured_
+        ? classifySeverity(record, status, configuration,
+                           severityRules_)
+        : classifySeverity(record, status, configuration,
+                           configuration.severityRules());
+    const std::string severity = Alert::severityToString(classified);
     return createAlertWithConfiguration(
         record, status, &configuration, severity);
 }
