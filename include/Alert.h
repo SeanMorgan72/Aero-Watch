@@ -11,9 +11,20 @@
 namespace aerowatch {
 
 enum class AlertSeverity {
+    INFO,
     LOW,
     MEDIUM,
-    HIGH
+    HIGH,
+    CRITICAL
+};
+
+struct SeverityRules {
+    double infoMaximum = 0.05;
+    double lowMaximum = 0.10;
+    double mediumMaximum = 0.25;
+    double highMaximum = 0.50;
+
+    bool isValid() const noexcept;
 };
 
 class Alert {
