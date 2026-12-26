@@ -66,17 +66,24 @@ bool Alert::isValid() const noexcept {
 
 std::string Alert::severityToString(AlertSeverity severity) {
     switch (severity) {
+    case AlertSeverity::INFO:
+        return "INFO";
     case AlertSeverity::LOW:
         return "LOW";
     case AlertSeverity::MEDIUM:
         return "MEDIUM";
     case AlertSeverity::HIGH:
         return "HIGH";
+    case AlertSeverity::CRITICAL:
+        return "CRITICAL";
     }
     throw std::invalid_argument("unknown alert severity");
 }
 
 AlertSeverity Alert::severityFromString(const std::string& severity) {
+    if (severity == "INFO") {
+        return AlertSeverity::INFO;
+    }
     if (severity == "LOW") {
         return AlertSeverity::LOW;
     }
@@ -86,7 +93,21 @@ AlertSeverity Alert::severityFromString(const std::string& severity) {
     if (severity == "HIGH") {
         return AlertSeverity::HIGH;
     }
+    if (severity == "CRITICAL") {
+        return AlertSeverity::CRITICAL;
+    }
     throw std::invalid_argument("unknown alert severity: " + severity);
+}
+
+bool SeverityRules::isValid() const noexcept {
+    return std::isfinite(infoMaximum)
+        && std::isfinite(lowMaximum)
+        && std::isfinite(mediumMaximum)
+        && std::isfinite(highMaximum)
+        && infoMaximum >= 0.0
+        && infoMaximum < lowMaximum
+        && lowMaximum < mediumMaximum
+        && mediumMaximum < highMaximum;
 }
 
 } // namespace aerowatch
