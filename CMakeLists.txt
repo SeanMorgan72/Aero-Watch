@@ -16,6 +16,8 @@ add_library(AeroWatchCore
     src/JsonLinesReader.cpp
     src/SensorConfig.cpp
     src/AnomalyDetector.cpp
+    src/Alert.cpp
+    src/AlertManager.cpp
 )
 
 target_include_directories(AeroWatchCore PUBLIC
