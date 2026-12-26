@@ -12,6 +12,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <vector>
@@ -65,6 +66,57 @@ TEST(AnomalyDetectorTests, TreatsBothBoundariesAsNormal) {
               aerowatch::DetectionStatus::NORMAL);
     EXPECT_EQ(detector.evaluate(30.0, config),
               aerowatch::DetectionStatus::NORMAL);
+}
+
+TEST(AnomalyDetectorTests, ClassifiesNormalReadingsInsideThresholds) {
+    aerowatch::AnomalyDetector detector;
+
+    for (const double value : {-100.0, 0.0, 20.0, 25.0, 30.0, 100.0}) {
+        if (value < 20.0) {
+            EXPECT_EQ(detector.evaluate(value, 20.0, 30.0),
+                      aerowatch::DetectionStatus::BELOW_MINIMUM);
+        } else if (value > 30.0) {
+            EXPECT_EQ(detector.evaluate(value, 20.0, 30.0),
+                      aerowatch::DetectionStatus::ABOVE_MAXIMUM);
+        } else {
+            EXPECT_EQ(detector.evaluate(value, 20.0, 30.0),
+                      aerowatch::DetectionStatus::NORMAL);
+        }
+    }
+}
+
+TEST(AnomalyDetectorTests, UsesExactThresholdNeighborsForClassification) {
+    aerowatch::AnomalyDetector detector;
+    const double justBelowMinimum =
+        std::nextafter(20.0, -std::numeric_limits<double>::infinity());
+    const double justAboveMaximum =
+        std::nextafter(30.0, std::numeric_limits<double>::infinity());
+
+    EXPECT_EQ(detector.evaluate(justBelowMinimum, 20.0, 30.0),
+              aerowatch::DetectionStatus::BELOW_MINIMUM);
+    EXPECT_EQ(detector.evaluate(20.0, 20.0, 30.0),
+              aerowatch::DetectionStatus::NORMAL);
+    EXPECT_EQ(detector.evaluate(30.0, 20.0, 30.0),
+              aerowatch::DetectionStatus::NORMAL);
+    EXPECT_EQ(detector.evaluate(justAboveMaximum, 20.0, 30.0),
+              aerowatch::DetectionStatus::ABOVE_MAXIMUM);
+}
+
+TEST(AnomalyDetectorTests, SupportsEqualMinimumAndMaximumThresholds) {
+    aerowatch::AnomalyDetector detector;
+
+    EXPECT_EQ(detector.evaluate(10.0, 10.0, 10.0),
+              aerowatch::DetectionStatus::NORMAL);
+    EXPECT_EQ(detector.evaluate(
+                  std::nextafter(10.0,
+                                 -std::numeric_limits<double>::infinity()),
+                  10.0, 10.0),
+              aerowatch::DetectionStatus::BELOW_MINIMUM);
+    EXPECT_EQ(detector.evaluate(
+                  std::nextafter(10.0,
+                                 std::numeric_limits<double>::infinity()),
+                  10.0, 10.0),
+              aerowatch::DetectionStatus::ABOVE_MAXIMUM);
 }
 
 TEST(AnomalyDetectorTests, UsesEachSensorsOwnThresholds) {
@@ -121,8 +173,52 @@ TEST(AnomalyDetectorTests, RejectsUnknownSensorAndInvalidReading) {
 
     EXPECT_THROW(detector.evaluate(unknown, manager),
                  std::invalid_argument);
-    EXPECT_THROW(detector.evaluate(
-                     std::numeric_limits<double>::quiet_NaN(),
-                     20.0, 30.0),
+}
+
+TEST(AnomalyDetectorTests, RejectsNaNPositiveInfinityAndNegativeInfinity) {
+    aerowatch::AnomalyDetector detector;
+    aerowatch::SensorConfig config(
+        "TEMP-000001", "TEMPERATURE", 20.0, 30.0);
+    const double invalidValues[] = {
+        std::numeric_limits<double>::quiet_NaN(),
+        std::numeric_limits<double>::infinity(),
+        -std::numeric_limits<double>::infinity(),
+    };
+
+    for (const double value : invalidValues) {
+        EXPECT_THROW(detector.evaluate(value, config),
+                     std::invalid_argument);
+        EXPECT_THROW(detector.evaluate(value, 20.0, 30.0),
+                     std::invalid_argument);
+        EXPECT_THROW(detector.evaluateReading(value, config),
+                     std::invalid_argument);
+
+        aerowatch::TelemetryRecord record(
+            "TEMP-000001", "2026-12-25T12:00:00Z",
+            "TEMPERATURE", value);
+        EXPECT_THROW(detector.evaluate(record, config),
+                     std::invalid_argument);
+    }
+}
+
+TEST(AnomalyDetectorTests, RejectsInvalidThresholdInputs) {
+    aerowatch::AnomalyDetector detector;
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double infinity = std::numeric_limits<double>::infinity();
+
+    EXPECT_THROW(detector.evaluate(25.0, nan, 30.0),
+                 std::invalid_argument);
+    EXPECT_THROW(detector.evaluate(25.0, 20.0, nan),
+                 std::invalid_argument);
+    EXPECT_THROW(detector.evaluate(25.0, -infinity, 30.0),
+                 std::invalid_argument);
+    EXPECT_THROW(detector.evaluate(25.0, 20.0, infinity),
+                 std::invalid_argument);
+    EXPECT_THROW(detector.evaluate(25.0, 30.0, 20.0),
+                 std::invalid_argument);
+
+    aerowatch::SensorConfig invalidConfig(
+        "TEMP-000001", "TEMPERATURE", nan, 30.0);
+    EXPECT_THROW(detector.evaluate(25.0, invalidConfig),
                  std::invalid_argument);
 }
