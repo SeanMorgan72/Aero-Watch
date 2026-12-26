@@ -1,5 +1,7 @@
 #include "JsonLinesExporter.h"
 #include "JsonLinesReader.h"
+#include "AlertManager.h"
+#include "AnomalyDetector.h"
 #include "SensorConfig.h"
 #include "TelemetryRecord.h"
 
@@ -336,6 +338,27 @@ int main(int argc, char* argv[]) {
                 aerowatch::readJsonLines(input, records, std::cerr);
             } else {
                 aerowatch::readJsonLines(std::cin, records, std::cerr);
+            }
+
+            if (!options.sensorConfigPath.empty()) {
+                aerowatch::AlertManager alertManager;
+                for (const aerowatch::TelemetryRecord& record : records) {
+                    const aerowatch::SensorConfig* configuration =
+                        configurations.find(record.sensorId());
+                    if (configuration == nullptr || !configuration->enabled()) {
+                        continue;
+                    }
+                    const aerowatch::DetectionStatus status =
+                        aerowatch::AnomalyDetector::evaluate(
+                            record, *configuration);
+                    if (status != aerowatch::DetectionStatus::NORMAL) {
+                        const aerowatch::Alert alert =
+                            alertManager.createAlert(
+                                record, status, *configuration);
+                        std::cerr << "Alert " << alert.alertId()
+                                  << ": " << alert.description() << '\n';
+                    }
+                }
             }
 
             if (!options.outputPath.empty()) {
