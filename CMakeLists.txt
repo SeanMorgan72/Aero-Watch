@@ -12,6 +12,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_library(AeroWatchCore
     src/TelemetryRecord.cpp
+    src/TelemetryRepository.cpp
     src/JsonLinesExporter.cpp
     src/JsonLinesReader.cpp
     src/SensorConfig.cpp
@@ -24,6 +25,24 @@ add_library(AeroWatchCore
 target_include_directories(AeroWatchCore PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
+
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    pkg_check_modules(MYSQLCLIENT QUIET mysqlclient)
+endif()
+if(MYSQLCLIENT_FOUND)
+    target_include_directories(AeroWatchCore PRIVATE ${MYSQLCLIENT_INCLUDE_DIRS})
+    target_link_libraries(AeroWatchCore PUBLIC ${MYSQLCLIENT_LINK_LIBRARIES})
+else()
+    find_library(MYSQLCLIENT_LIBRARY NAMES mysqlclient mariadb)
+    find_path(MYSQLCLIENT_INCLUDE_DIR mysql/mysql.h)
+    if(MYSQLCLIENT_LIBRARY AND MYSQLCLIENT_INCLUDE_DIR)
+        target_include_directories(AeroWatchCore PRIVATE ${MYSQLCLIENT_INCLUDE_DIR})
+        target_link_libraries(AeroWatchCore PUBLIC ${MYSQLCLIENT_LIBRARY})
+    else()
+        message(FATAL_ERROR "MySQL client development package is required")
+    endif()
+endif()
 
 add_executable(AeroWatch src/main.cpp)
 target_link_libraries(AeroWatch PRIVATE AeroWatchCore)
@@ -46,6 +65,7 @@ if(GTest_FOUND)
         tests/SensorConfigTests.cpp
         tests/AnomalyDetectorTests.cpp
         tests/DiagnosticSummaryTests.cpp
+        tests/TelemetryRepositoryTests.cpp
     )
     target_link_libraries(AeroWatchCppTests PRIVATE AeroWatchCore GTest::GTest GTest::Main)
     add_test(NAME AeroWatchCppTests COMMAND AeroWatchCppTests)
