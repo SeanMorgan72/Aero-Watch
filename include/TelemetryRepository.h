@@ -1,0 +1,76 @@
+#pragma once
+
+/**
+ * @file TelemetryRepository.h
+ * @brief Declares the telemetry persistence interface and MySQL implementation.
+ */
+
+#include "TelemetryRecord.h"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace aerowatch {
+
+struct MySqlConfig {
+    std::string host = "127.0.0.1";
+    unsigned int port = 3306;
+    std::string database = "aerowatch";
+    std::string username = "aerowatch";
+    std::string password;
+
+    static MySqlConfig fromEnvironment();
+};
+
+struct MySqlParameter {
+    enum class Type { STRING, DOUBLE };
+
+    Type type;
+    std::string stringValue;
+    double doubleValue = 0.0;
+
+    static MySqlParameter string(std::string value);
+    static MySqlParameter number(double value);
+};
+
+class MySqlConnection {
+public:
+    virtual ~MySqlConnection() = default;
+    virtual bool connect(const MySqlConfig& config) = 0;
+    virtual bool selectDatabase(const std::string& database) = 0;
+    virtual bool execute(const std::string& sql) = 0;
+    virtual bool executePrepared(
+        const std::string& sql,
+        const std::vector<MySqlParameter>& parameters) = 0;
+    virtual std::string lastError() const = 0;
+};
+
+class TelemetryRepository {
+public:
+    virtual ~TelemetryRepository() = default;
+    virtual bool initialize() = 0;
+    virtual bool store(const TelemetryRecord& record) = 0;
+    virtual bool storeAll(const std::vector<TelemetryRecord>& records) = 0;
+    virtual std::string lastError() const = 0;
+};
+
+class MySqlTelemetryRepository : public TelemetryRepository {
+public:
+    explicit MySqlTelemetryRepository(MySqlConfig config);
+    explicit MySqlTelemetryRepository(
+        MySqlConfig config,
+        std::unique_ptr<MySqlConnection> connection);
+
+    bool initialize() override;
+    bool store(const TelemetryRecord& record) override;
+    bool storeAll(const std::vector<TelemetryRecord>& records) override;
+    std::string lastError() const override;
+
+private:
+    MySqlConfig config_;
+    std::unique_ptr<MySqlConnection> connection_;
+    std::string lastError_;
+};
+
+} // namespace aerowatch
