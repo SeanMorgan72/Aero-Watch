@@ -178,6 +178,41 @@ standard output by default:
 ./build/AeroWatch --count 25
 ```
 
+## MySQL Persistence
+
+MySQL persistence is opt-in for both generated and ingested telemetry. Install
+the MySQL/MariaDB client development package, start MySQL, create a database
+user, and export the following environment variables:
+
+```bash
+sudo apt-get install mysql-client libmysqlclient-dev
+export AEROWATCH_MYSQL_HOST=127.0.0.1
+export AEROWATCH_MYSQL_PORT=3306
+export AEROWATCH_MYSQL_DATABASE=aerowatch
+export AEROWATCH_MYSQL_USER=aerowatch
+export AEROWATCH_MYSQL_PASSWORD='change-me'
+```
+
+The database user needs `CREATE`, `ALTER`, and `INSERT` privileges for the
+configured database. AeroWatch creates the database if permitted and creates
+the `telemetry` table automatically.
+
+Persist generated telemetry:
+
+```bash
+./build/AeroWatch --count 25 --persist
+```
+
+Persist valid records from JSON Lines:
+
+```bash
+./build/AeroWatch ingest --input telemetry.jsonl --persist
+```
+
+Invalid JSON Lines remain rejected by the reader and database insertion only
+uses prepared statements. Database failures are reported on standard error and
+cause the command to exit with status 2.
+
 Write the same JSON Lines records to a file with `--output`, `--file`, or `-o`:
 
 ```bash
