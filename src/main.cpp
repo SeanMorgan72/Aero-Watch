@@ -5,6 +5,7 @@
 #include "DiagnosticSummary.h"
 #include "SensorConfig.h"
 #include "TelemetryRecord.h"
+#include "TelemetryRepository.h"
 
 /**
  * @file main.cpp
@@ -43,6 +44,7 @@ struct Options {
     std::string inputPath;
     std::string sensorConfigPath;
     bool ingest = false;
+    bool persist = false;
     double anomalyRate = 0.15;
     std::optional<unsigned int> seed;
     std::array<std::pair<double, double>, 4> thresholds
@@ -167,6 +169,7 @@ void printUsage(std::ostream& output) {
            << "  --seed <seed>                Seed for repeatable generated readings\n"
            << "  --threshold <TYPE=LOW,HIGH>  Set a sensor threshold (repeatable)\n"
            << "  --config <path>              Load sensor configuration from JSON\n"
+           << "  --persist                    Store valid telemetry in MySQL\n"
            << "  -h, --help                   Show this help\n";
 }
 
@@ -184,6 +187,10 @@ Options parseOptions(int argc, char* argv[]) {
         }
         if (argument == "ingest") {
             options.ingest = true;
+            continue;
+        }
+        if (argument == "--persist") {
+            options.persist = true;
             continue;
         }
         if (argument == "-o" || argument == "--output" || argument == "--file"
@@ -405,6 +412,21 @@ int main(int argc, char* argv[]) {
             }
             summary.print(std::cerr, true);
 
+            if (options.persist) {
+                aerowatch::MySqlTelemetryRepository repository(
+                    aerowatch::MySqlConfig::fromEnvironment());
+                if (!repository.initialize()) {
+                    throw std::runtime_error(
+                        "database initialization failed: "
+                        + repository.lastError());
+                }
+                if (!repository.storeAll(records)) {
+                    throw std::runtime_error(
+                        "database persistence failed: "
+                        + repository.lastError());
+                }
+            }
+
             if (!options.outputPath.empty()) {
                 std::ofstream output(options.outputPath,
                                      std::ios::out | std::ios::trunc);
@@ -459,6 +481,21 @@ int main(int argc, char* argv[]) {
             }
         }
         summary.print(std::cerr, true);
+
+        if (options.persist) {
+            aerowatch::MySqlTelemetryRepository repository(
+                aerowatch::MySqlConfig::fromEnvironment());
+            if (!repository.initialize()) {
+                throw std::runtime_error(
+                    "database initialization failed: "
+                    + repository.lastError());
+            }
+            if (!repository.storeAll(records)) {
+                throw std::runtime_error(
+                    "database persistence failed: "
+                    + repository.lastError());
+            }
+        }
 
         if (options.outputPath.empty()) {
             aerowatch::JsonLinesExporter exporter(std::cout);
