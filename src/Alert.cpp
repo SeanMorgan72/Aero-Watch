@@ -3,6 +3,7 @@
 #include "TelemetryRecord.h"
 
 #include <cmath>
+#include <regex>
 #include <stdexcept>
 #include <utility>
 
@@ -56,11 +57,25 @@ const std::string& Alert::severity() const noexcept { return severity_; }
 const std::string& Alert::description() const noexcept { return description_; }
 
 bool Alert::isValid() const noexcept {
+    static const std::regex sensorIdPattern(R"(^[A-Z]{3,5}-[0-9]{6}$)");
+    bool severityValid = severity_ == "INFO"
+        || severity_ == "LOW"
+        || severity_ == "MEDIUM"
+        || severity_ == "HIGH"
+        || severity_ == "CRITICAL";
+    bool sensorTypeValid = sensorType_.empty()
+        || sensorType_ == "TEMPERATURE"
+        || sensorType_ == "PRESSURE"
+        || sensorType_ == "VIBRATION"
+        || sensorType_ == "VOLTAGE";
     return !alertId_.empty()
-        && !sensorId_.empty()
+        && std::regex_match(sensorId_, sensorIdPattern)
         && !timestamp_.empty()
         && std::isfinite(recordedValue_)
-        && !severity_.empty()
+        && std::isfinite(minimumThreshold_)
+        && std::isfinite(maximumThreshold_)
+        && severityValid
+        && sensorTypeValid
         && !description_.empty();
 }
 
