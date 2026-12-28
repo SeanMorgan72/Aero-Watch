@@ -28,7 +28,7 @@ AeroWatch is a public, unclassified software engineering demonstration for inges
 | Alert management | Produce alerts with ID, sensor, timestamp, severity, value, range, and diagnostic description | Implemented |
 | Event logging | Record invalid input, anomaly detection, configuration problems, and processing errors | Planned |
 | Historical retrieval | Retrieve stored telemetry and alerts | Planned |
-| Data persistence | Store sensors, telemetry, and alerts | Planned |
+| Data persistence | Store sensors, telemetry, and alerts | Implemented |
 | Command-line interface | Display status, results, alerts, and historical records | Planned |
 | Automated verification | Run C++ unit and integration tests and CI builds | Planned |
 
