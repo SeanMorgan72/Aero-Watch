@@ -27,7 +27,7 @@ AeroWatch is a public, unclassified software engineering demonstration for inges
 | Anomaly detection | Classify readings as `NORMAL` or `ANOMALOUS` using deterministic rules | Implemented |
 | Alert management | Produce alerts with ID, sensor, timestamp, severity, value, range, and diagnostic description | Implemented |
 | Event logging | Record invalid input, anomaly detection, configuration problems, and processing errors | Planned |
-| Historical retrieval | Retrieve stored telemetry and alerts | Planned |
+| Historical retrieval | Retrieve stored telemetry and alerts | Implemented |
 | Data persistence | Store sensors, telemetry, and alerts | Implemented |
 | Command-line interface | Display status, results, alerts, and historical records | Planned |
 | Automated verification | Run C++ unit and integration tests and CI builds | Planned |
@@ -208,6 +208,19 @@ Persist valid records from JSON Lines:
 ```bash
 ./build/AeroWatch ingest --input telemetry.jsonl --persist
 ```
+
+Retrieve historical records as JSON:
+
+```bash
+./build/AeroWatch query --telemetry-sensor TEMP-000001
+./build/AeroWatch query --alerts
+```
+
+Query results use a consistent JSON envelope with `ok`, `count`, `data`, and
+`error` fields. Telemetry entries include `sensor_id`, `timestamp`,
+`sensor_type`, and `value`. Alert entries include `alert_id`, `sensor_id`,
+`timestamp`, `sensor_type`, reading and threshold values, `severity`, and
+`description`.
 
 Invalid JSON Lines remain rejected by the reader and database insertion only
 uses prepared statements. Database failures are reported on standard error and
