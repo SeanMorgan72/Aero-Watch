@@ -1,6 +1,7 @@
 #include "TelemetryRepository.h"
 #include "TelemetryRecord.h"
 #include "Alert.h"
+#include "HistoricalRetrieval.h"
 
 #include <gtest/gtest.h>
 
@@ -54,6 +55,19 @@ public:
         }
         return true;
     }
+    bool queryPrepared(
+        const std::string& sql,
+        const std::vector<MySqlParameter>& parameters,
+        std::vector<aerowatch::MySqlQueryRow>& rows) override {
+        querySql = sql;
+        queryParameters = parameters;
+        if (failQuery) {
+            error = "database query failed";
+            return false;
+        }
+        rows = queryRows;
+        return true;
+    }
     std::string lastError() const override { return error; }
 
     bool connected = false;
@@ -62,11 +76,15 @@ public:
     bool failStatements = false;
     bool failInsert = false;
     bool failCommit = false;
+    bool failQuery = false;
     std::string selectedDatabase;
     std::string preparedSql;
     std::string error;
     std::vector<std::string> statements;
     std::vector<MySqlParameter> preparedParameters;
+    std::string querySql;
+    std::vector<MySqlParameter> queryParameters;
+    std::vector<aerowatch::MySqlQueryRow> queryRows;
 };
 
 std::unique_ptr<FakeMySqlConnection> fakeRepository(
@@ -269,4 +287,87 @@ TEST(TelemetryRepositoryTests, StoreAllAlertsUsesTransaction) {
     ASSERT_TRUE(repository.storeAllAlerts(alerts));
     EXPECT_EQ(fake->statements[0], "START TRANSACTION");
     EXPECT_EQ(fake->statements[1], "COMMIT");
+}
+
+TEST(TelemetryRepositoryTests, RetrieveTelemetryBySensorUsesPreparedParameter) {
+    auto connection = std::make_unique<FakeMySqlConnection>();
+    FakeMySqlConnection* fake = connection.get();
+    fake->queryRows = {
+        {{"TEMP-000001", "2026-12-23T12:00:00Z", "TEMPERATURE", "25.5"}}};
+    MySqlTelemetryRepository repository(MySqlConfig{}, std::move(connection));
+
+    std::vector<TelemetryRecord> records;
+    ASSERT_TRUE(repository.retrieveTelemetryBySensorId("TEMP-000001", records));
+    ASSERT_EQ(records.size(), 1u);
+    EXPECT_EQ(records[0].sensorId(), "TEMP-000001");
+    EXPECT_EQ(records[0].timestamp(), "2026-12-23T12:00:00Z");
+    EXPECT_EQ(records[0].sensorType(), "TEMPERATURE");
+    EXPECT_DOUBLE_EQ(records[0].value(), 25.5);
+    EXPECT_NE(fake->querySql.find("WHERE sensor_id = ?"), std::string::npos);
+    ASSERT_EQ(fake->queryParameters.size(), 1u);
+    EXPECT_EQ(fake->queryParameters[0].stringValue, "TEMP-000001");
+}
+
+TEST(TelemetryRepositoryTests, InvalidSensorQueryIsRejected) {
+    auto connection = std::make_unique<FakeMySqlConnection>();
+    FakeMySqlConnection* fake = connection.get();
+    MySqlTelemetryRepository repository(MySqlConfig{}, std::move(connection));
+
+    std::vector<TelemetryRecord> records;
+    EXPECT_FALSE(repository.retrieveTelemetryBySensorId("TEMP'; DROP TABLE", records));
+    EXPECT_EQ(repository.lastError(), "invalid sensor_id");
+    EXPECT_TRUE(fake->querySql.empty());
+}
+
+TEST(TelemetryRepositoryTests, RetrieveAlertsReturnsCompleteAlertDetails) {
+    auto connection = std::make_unique<FakeMySqlConnection>();
+    FakeMySqlConnection* fake = connection.get();
+    fake->queryRows = {{
+        {"ALERT-42", "TEMP-000001", "2026-12-23T12:00:00Z",
+         "TEMPERATURE", "35.5", "20", "30", "HIGH", "too hot"}}};
+    MySqlTelemetryRepository repository(MySqlConfig{}, std::move(connection));
+
+    std::vector<Alert> alerts;
+    ASSERT_TRUE(repository.retrieveAllAlerts(alerts));
+    ASSERT_EQ(alerts.size(), 1u);
+    EXPECT_EQ(alerts[0].alertId(), "ALERT-42");
+    EXPECT_EQ(alerts[0].sensorId(), "TEMP-000001");
+    EXPECT_EQ(alerts[0].timestamp(), "2026-12-23T12:00:00Z");
+    EXPECT_EQ(alerts[0].severity(), "HIGH");
+    EXPECT_DOUBLE_EQ(alerts[0].recordedValue(), 35.5);
+    EXPECT_NE(fake->querySql.find("FROM alerts"), std::string::npos);
+}
+
+TEST(TelemetryRepositoryTests, QueryFailureIsReported) {
+    auto connection = std::make_unique<FakeMySqlConnection>();
+    FakeMySqlConnection* fake = connection.get();
+    fake->failQuery = true;
+    MySqlTelemetryRepository repository(MySqlConfig{}, std::move(connection));
+
+    std::vector<TelemetryRecord> records;
+    EXPECT_FALSE(repository.retrieveTelemetryBySensorId("TEMP-000001", records));
+    EXPECT_EQ(repository.lastError(), "database query failed");
+}
+
+TEST(TelemetryRepositoryTests, JSONOutputUsesConsistentEnvelope) {
+    TelemetryRecord telemetry("TEMP-000001", "2026-12-23T12:00:00Z",
+                              "TEMPERATURE", 25.5);
+    Alert alert("ALERT-42", "TEMP-000001", "2026-12-23T12:00:00Z",
+                "TEMPERATURE", 35.5, 20.0, 30.0, "HIGH", "too hot");
+
+    const std::string telemetryJson =
+        aerowatch::telemetryQueryResultToJson({telemetry});
+    const std::string alertJson =
+        aerowatch::alertQueryResultToJson({alert});
+
+    EXPECT_NE(telemetryJson.find("\"ok\":true"), std::string::npos);
+    EXPECT_NE(telemetryJson.find("\"count\":1"), std::string::npos);
+    EXPECT_NE(telemetryJson.find("\"sensor_id\":\"TEMP-000001\""),
+              std::string::npos);
+    EXPECT_NE(telemetryJson.find("\"timestamp\":\"2026-12-23T12:00:00Z\""),
+              std::string::npos);
+    EXPECT_NE(alertJson.find("\"alert_id\":\"ALERT-42\""), std::string::npos);
+    EXPECT_NE(alertJson.find("\"recorded_value\":35.5"), std::string::npos);
+    EXPECT_NE(aerowatch::queryErrorToJson("bad request").find("\"ok\":false"),
+              std::string::npos);
 }
