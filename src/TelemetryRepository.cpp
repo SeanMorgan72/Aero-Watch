@@ -221,6 +221,34 @@ CREATE TABLE IF NOT EXISTS telemetry (
         lastError_ = connection_->lastError();
         return false;
     }
+
+    const std::string createAlertTable = R"SQL(
+CREATE TABLE IF NOT EXISTS alerts (
+    alert_id VARCHAR(64) NOT NULL,
+    sensor_id VARCHAR(32) NOT NULL,
+    timestamp VARCHAR(35) NOT NULL,
+    sensor_type VARCHAR(16) NOT NULL,
+    recorded_value DOUBLE NOT NULL,
+    minimum_threshold DOUBLE NOT NULL,
+    maximum_threshold DOUBLE NOT NULL,
+    severity VARCHAR(16) NOT NULL,
+    description TEXT NOT NULL,
+    PRIMARY KEY (alert_id),
+    INDEX idx_alert_sensor_id (sensor_id),
+    INDEX idx_alert_timestamp (timestamp),
+    INDEX idx_alert_severity (severity),
+    CONSTRAINT chk_alert_sensor_id
+        CHECK (sensor_id REGEXP '^[A-Z]{3,5}-[0-9]{6}$'),
+    CONSTRAINT chk_alert_sensor_type
+        CHECK (sensor_type IN ('TEMPERATURE','PRESSURE','VIBRATION','VOLTAGE')),
+    CONSTRAINT chk_alert_severity
+        CHECK (severity IN ('INFO','LOW','MEDIUM','HIGH','CRITICAL'))
+) ENGINE=InnoDB
+)SQL";
+    if (!connection_->execute(createAlertTable)) {
+        lastError_ = connection_->lastError();
+        return false;
+    }
     return true;
 }
 
@@ -255,6 +283,59 @@ bool MySqlTelemetryRepository::storeAll(
     }
     for (const TelemetryRecord& record : records) {
         if (!store(record)) {
+            connection_->execute("ROLLBACK");
+            return false;
+        }
+    }
+    if (!connection_->execute("COMMIT")) {
+        lastError_ = connection_->lastError();
+        connection_->execute("ROLLBACK");
+        return false;
+    }
+    return true;
+}
+
+bool MySqlTelemetryRepository::storeAlert(const Alert& alert) {
+    lastError_.clear();
+    if (!alert.isValid()) {
+        lastError_ = "invalid alert";
+        return false;
+    }
+    if (alert.sensorType().empty()) {
+        lastError_ = "invalid alert sensor information";
+        return false;
+    }
+
+    static const char insertSql[] =
+        "INSERT INTO alerts "
+        "(alert_id, sensor_id, timestamp, sensor_type, recorded_value, "
+        "minimum_threshold, maximum_threshold, severity, description) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+    std::vector<MySqlParameter> parameters{
+        MySqlParameter::string(alert.alertId()),
+        MySqlParameter::string(alert.sensorId()),
+        MySqlParameter::string(alert.timestamp()),
+        MySqlParameter::string(alert.sensorType()),
+        MySqlParameter::number(alert.recordedValue()),
+        MySqlParameter::number(alert.minimumThreshold()),
+        MySqlParameter::number(alert.maximumThreshold()),
+        MySqlParameter::string(alert.severity()),
+        MySqlParameter::string(alert.description())};
+    if (!connection_->executePrepared(insertSql, parameters)) {
+        lastError_ = connection_->lastError();
+        return false;
+    }
+    return true;
+}
+
+bool MySqlTelemetryRepository::storeAllAlerts(
+    const std::vector<Alert>& alerts) {
+    if (!connection_->execute("START TRANSACTION")) {
+        lastError_ = connection_->lastError();
+        return false;
+    }
+    for (const Alert& alert : alerts) {
+        if (!storeAlert(alert)) {
             connection_->execute("ROLLBACK");
             return false;
         }
