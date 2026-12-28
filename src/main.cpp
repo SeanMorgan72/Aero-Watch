@@ -425,6 +425,11 @@ int main(int argc, char* argv[]) {
                         "database persistence failed: "
                         + repository.lastError());
                 }
+                if (!repository.storeAllAlerts(alertManager.alerts())) {
+                    throw std::runtime_error(
+                        "database alert persistence failed: "
+                        + repository.lastError());
+                }
             }
 
             if (!options.outputPath.empty()) {
@@ -493,6 +498,11 @@ int main(int argc, char* argv[]) {
             if (!repository.storeAll(records)) {
                 throw std::runtime_error(
                     "database persistence failed: "
+                    + repository.lastError());
+            }
+            if (!repository.storeAllAlerts(alertManager.alerts())) {
+                throw std::runtime_error(
+                    "database alert persistence failed: "
                     + repository.lastError());
             }
         }
