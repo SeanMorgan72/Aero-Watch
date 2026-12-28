@@ -6,6 +6,7 @@
  */
 
 #include "TelemetryRecord.h"
+#include "Alert.h"
 
 #include <memory>
 #include <string>
@@ -52,6 +53,8 @@ public:
     virtual bool initialize() = 0;
     virtual bool store(const TelemetryRecord& record) = 0;
     virtual bool storeAll(const std::vector<TelemetryRecord>& records) = 0;
+    virtual bool storeAlert(const Alert& alert) = 0;
+    virtual bool storeAllAlerts(const std::vector<Alert>& alerts) = 0;
     virtual std::string lastError() const = 0;
 };
 
@@ -65,6 +68,8 @@ public:
     bool initialize() override;
     bool store(const TelemetryRecord& record) override;
     bool storeAll(const std::vector<TelemetryRecord>& records) override;
+    bool storeAlert(const Alert& alert) override;
+    bool storeAllAlerts(const std::vector<Alert>& alerts) override;
     std::string lastError() const override;
 
 private:
