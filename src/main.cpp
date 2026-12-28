@@ -6,6 +6,7 @@
 #include "SensorConfig.h"
 #include "TelemetryRecord.h"
 #include "TelemetryRepository.h"
+#include "HistoricalRetrieval.h"
 
 /**
  * @file main.cpp
@@ -43,6 +44,8 @@ struct Options {
     std::string outputPath;
     std::string inputPath;
     std::string sensorConfigPath;
+    std::string telemetrySensorId;
+    bool retrieveAlerts = false;
     bool ingest = false;
     bool persist = false;
     double anomalyRate = 0.15;
@@ -159,7 +162,7 @@ void printLiveAlert(const aerowatch::Alert& alert,
 }
 
 void printUsage(std::ostream& output) {
-    output << "Usage: AeroWatch [generate|export|telemetry|ingest] [options]\n"
+    output << "Usage: AeroWatch [generate|export|telemetry|ingest|query] [options]\n"
            << "Options:\n"
            << "  -o, --output, --file <path>  Write JSON Lines to a file\n"
            << "  -i, --input <path>           Read JSON Lines from a file (- for stdin)\n"
@@ -170,6 +173,8 @@ void printUsage(std::ostream& output) {
            << "  --threshold <TYPE=LOW,HIGH>  Set a sensor threshold (repeatable)\n"
            << "  --config <path>              Load sensor configuration from JSON\n"
            << "  --persist                    Store valid telemetry in MySQL\n"
+           << "  --telemetry-sensor <sensor_id> Retrieve historical telemetry for a sensor (JSON)\n"
+           << "  --alerts                     Retrieve historical alerts (JSON)\n"
            << "  -h, --help                   Show this help\n";
 }
 
@@ -193,11 +198,19 @@ Options parseOptions(int argc, char* argv[]) {
             options.persist = true;
             continue;
         }
+        if (argument == "--alerts") {
+            options.retrieveAlerts = true;
+            continue;
+        }
+        if (argument == "query") {
+            continue;
+        }
         if (argument == "-o" || argument == "--output" || argument == "--file"
             || argument == "-i" || argument == "--input"
             || argument == "-n" || argument == "--count"
             || argument == "--anomaly-rate" || argument == "--seed"
-            || argument == "--threshold" || argument == "--config") {
+            || argument == "--threshold" || argument == "--config"
+            || argument == "--telemetry-sensor") {
             if (index + 1 >= argc) {
                 throw std::invalid_argument(argument + " requires a value");
             }
@@ -219,6 +232,8 @@ Options parseOptions(int argc, char* argv[]) {
                     parseThreshold(value.substr(equals + 1));
             } else if (argument == "--config") {
                 options.sensorConfigPath = value;
+            } else if (argument == "--telemetry-sensor") {
+                options.telemetrySensorId = value;
             } else if (argument == "-i" || argument == "--input") {
                 options.inputPath = value == "-" ? std::string{} : value;
             } else {
@@ -245,6 +260,9 @@ Options parseOptions(int argc, char* argv[]) {
         } else if (argument.rfind("--config=", 0) == 0) {
             const std::size_t equals = argument.find('=');
             options.sensorConfigPath = argument.substr(equals + 1);
+        } else if (argument.rfind("--telemetry-sensor=", 0) == 0) {
+            const std::size_t equals = argument.find('=');
+            options.telemetrySensorId = argument.substr(equals + 1);
         } else if (argument.rfind("--threshold=", 0) == 0) {
             const std::string value = argument.substr(argument.find('=') + 1);
             const std::size_t equals = value.find('=');
@@ -327,6 +345,37 @@ std::vector<aerowatch::TelemetryRecord> generateTelemetry(
 int main(int argc, char* argv[]) {
     try {
         Options options = parseOptions(argc, argv);
+
+        if (!options.telemetrySensorId.empty() || options.retrieveAlerts) {
+            aerowatch::MySqlTelemetryRepository repository(
+                aerowatch::MySqlConfig::fromEnvironment());
+            if (!repository.initialize()) {
+                throw std::runtime_error(
+                    "database initialization failed: " + repository.lastError());
+            }
+            if (!options.telemetrySensorId.empty()) {
+                std::vector<aerowatch::TelemetryRecord> records;
+                if (!repository.retrieveTelemetryBySensorId(
+                        options.telemetrySensorId, records)) {
+                    std::cout << aerowatch::queryErrorToJson(repository.lastError())
+                              << '\n';
+                    return 2;
+                }
+                std::cout << aerowatch::telemetryQueryResultToJson(records)
+                          << '\n';
+            }
+            if (options.retrieveAlerts) {
+                std::vector<aerowatch::Alert> alerts;
+                if (!repository.retrieveAllAlerts(alerts)) {
+                    std::cout << aerowatch::queryErrorToJson(repository.lastError())
+                              << '\n';
+                    return 2;
+                }
+                std::cout << aerowatch::alertQueryResultToJson(alerts) << '\n';
+            }
+            return 0;
+        }
+
         aerowatch::ConfigurationManager configurations;
         if (!options.sensorConfigPath.empty()) {
             configurations =
