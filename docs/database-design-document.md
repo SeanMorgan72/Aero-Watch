@@ -37,8 +37,11 @@ The database shall store sensor configuration, telemetry history, and diagnostic
 |---|---|---|
 | alert_id | TEXT | PRIMARY KEY |
 | sensor_id | TEXT | FOREIGN KEY |
-| telemetry_id | INTEGER | FOREIGN KEY |
 | timestamp | TEXT | NOT NULL |
+| sensor_type | TEXT | NOT NULL |
+| recorded_value | REAL | NOT NULL |
+| minimum_threshold | REAL | NOT NULL |
+| maximum_threshold | REAL | NOT NULL |
 | severity | TEXT | NOT NULL |
 | description | TEXT | NOT NULL |
 
