@@ -13,6 +13,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_library(AeroWatchCore
     src/TelemetryRecord.cpp
     src/TelemetryRepository.cpp
+    src/HistoricalRetrieval.cpp
     src/JsonLinesExporter.cpp
     src/JsonLinesReader.cpp
     src/SensorConfig.cpp
