@@ -35,6 +35,10 @@ struct MySqlParameter {
     static MySqlParameter number(double value);
 };
 
+struct MySqlQueryRow {
+    std::vector<std::string> columns;
+};
+
 class MySqlConnection {
 public:
     virtual ~MySqlConnection() = default;
@@ -44,6 +48,15 @@ public:
     virtual bool executePrepared(
         const std::string& sql,
         const std::vector<MySqlParameter>& parameters) = 0;
+    virtual bool queryPrepared(
+        const std::string& sql,
+        const std::vector<MySqlParameter>& parameters,
+        std::vector<MySqlQueryRow>& rows) {
+        (void)sql;
+        (void)parameters;
+        (void)rows;
+        return false;
+    }
     virtual std::string lastError() const = 0;
 };
 
@@ -55,6 +68,13 @@ public:
     virtual bool storeAll(const std::vector<TelemetryRecord>& records) = 0;
     virtual bool storeAlert(const Alert& alert) = 0;
     virtual bool storeAllAlerts(const std::vector<Alert>& alerts) = 0;
+    virtual bool retrieveTelemetryBySensorId(
+        const std::string& sensorId,
+        std::vector<TelemetryRecord>& records) = 0;
+    virtual bool retrieveAllAlerts(std::vector<Alert>& alerts) = 0;
+    virtual bool retrieveAlertsBySensorId(
+        const std::string& sensorId,
+        std::vector<Alert>& alerts) = 0;
     virtual std::string lastError() const = 0;
 };
 
@@ -70,6 +90,17 @@ public:
     bool storeAll(const std::vector<TelemetryRecord>& records) override;
     bool storeAlert(const Alert& alert) override;
     bool storeAllAlerts(const std::vector<Alert>& alerts) override;
+    bool retrieveTelemetryBySensorId(
+        const std::string& sensorId,
+        std::vector<TelemetryRecord>& records) override;
+    bool retrieveAllAlerts(std::vector<Alert>& alerts) override;
+    bool retrieveAlertsBySensorId(
+        const std::string& sensorId,
+        std::vector<Alert>& alerts) override;
+    bool getTelemetryBySensorId(
+        const std::string& sensorId,
+        std::vector<TelemetryRecord>& records);
+    bool getHistoricalAlerts(std::vector<Alert>& alerts);
     std::string lastError() const override;
 
 private:
