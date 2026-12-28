@@ -8,6 +8,10 @@
 #include <sstream>
 #include <stdexcept>
 #include <utility>
+#include <regex>
+#include <vector>
+#include <array>
+#include <cmath>
 
 namespace aerowatch {
 namespace {
@@ -129,6 +133,108 @@ public:
         } else {
             lastError_ = mysql_stmt_error(statement);
         }
+        mysql_stmt_close(statement);
+        return success;
+    }
+
+    bool queryPrepared(
+        const std::string& sql,
+        const std::vector<MySqlParameter>& parameters,
+        std::vector<MySqlQueryRow>& rows) override {
+        MYSQL_STMT* statement = mysql_stmt_init(mysql_);
+        if (statement == nullptr) {
+            lastError_ = "unable to allocate MySQL prepared statement";
+            return false;
+        }
+
+        bool success = false;
+        std::vector<MYSQL_BIND> parameterBinds(parameters.size());
+        std::vector<unsigned long> parameterLengths(parameters.size());
+        if (mysql_stmt_prepare(statement, sql.c_str(),
+                               static_cast<unsigned long>(sql.size())) != 0) {
+            lastError_ = mysql_stmt_error(statement);
+            mysql_stmt_close(statement);
+            return false;
+        }
+
+        for (std::size_t index = 0; index < parameters.size(); ++index) {
+            MYSQL_BIND& bind = parameterBinds[index];
+            std::memset(&bind, 0, sizeof(bind));
+            if (parameters[index].type == MySqlParameter::Type::STRING) {
+                bind.buffer_type = MYSQL_TYPE_STRING;
+                bind.buffer =
+                    const_cast<char*>(parameters[index].stringValue.c_str());
+                parameterLengths[index] =
+                    static_cast<unsigned long>(parameters[index].stringValue.size());
+                bind.length = &parameterLengths[index];
+                bind.buffer_length = parameterLengths[index];
+            } else {
+                bind.buffer_type = MYSQL_TYPE_DOUBLE;
+                bind.buffer =
+                    const_cast<double*>(&parameters[index].doubleValue);
+            }
+        }
+        if (mysql_stmt_bind_param(statement, parameterBinds.data()) != 0
+            || mysql_stmt_execute(statement) != 0) {
+            lastError_ = mysql_stmt_error(statement);
+            mysql_stmt_close(statement);
+            return false;
+        }
+
+        MYSQL_RES* metadata = mysql_stmt_result_metadata(statement);
+        if (metadata == nullptr) {
+            lastError_ = mysql_stmt_error(statement);
+            mysql_stmt_close(statement);
+            return false;
+        }
+
+        const unsigned int columnCount = mysql_num_fields(metadata);
+        std::vector<std::array<char, 1024>> buffers(columnCount);
+        std::vector<unsigned long> lengths(columnCount);
+        std::vector<MYSQL_BIND> resultBinds(columnCount);
+        for (unsigned int index = 0; index < columnCount; ++index) {
+            MYSQL_BIND& bind = resultBinds[index];
+            std::memset(&bind, 0, sizeof(bind));
+            bind.buffer_type = MYSQL_TYPE_STRING;
+            bind.buffer = buffers[index].data();
+            bind.buffer_length = static_cast<unsigned long>(buffers[index].size());
+            bind.length = &lengths[index];
+        }
+        if (mysql_stmt_bind_result(statement, resultBinds.data()) != 0) {
+            lastError_ = mysql_stmt_error(statement);
+            mysql_free_result(metadata);
+            mysql_stmt_close(statement);
+            return false;
+        }
+        if (mysql_stmt_store_result(statement) != 0) {
+            lastError_ = mysql_stmt_error(statement);
+            mysql_free_result(metadata);
+            mysql_stmt_close(statement);
+            return false;
+        }
+
+        while (true) {
+            const int fetch = mysql_stmt_fetch(statement);
+            if (fetch == MYSQL_NO_DATA) {
+                success = true;
+                break;
+            }
+            if (fetch == MYSQL_DATA_TRUNCATED || fetch != 0) {
+                lastError_ = mysql_stmt_error(statement);
+                break;
+            }
+            MySqlQueryRow row;
+            row.columns.reserve(columnCount);
+            for (unsigned int index = 0; index < columnCount; ++index) {
+                row.columns.emplace_back(
+                    buffers[index].data(),
+                    std::min<unsigned long>(lengths[index],
+                                            static_cast<unsigned long>(buffers[index].size())));
+            }
+            rows.push_back(std::move(row));
+        }
+
+        mysql_free_result(metadata);
         mysql_stmt_close(statement);
         return success;
     }
@@ -346,6 +452,179 @@ bool MySqlTelemetryRepository::storeAllAlerts(
         return false;
     }
     return true;
+}
+
+bool MySqlTelemetryRepository::retrieveTelemetryBySensorId(
+    const std::string& sensorId,
+    std::vector<TelemetryRecord>& records) {
+    lastError_.clear();
+    records.clear();
+    static const std::regex sensorIdPattern(R"(^[A-Z]{3,5}-[0-9]{6}$)");
+    if (!std::regex_match(sensorId, sensorIdPattern)) {
+        lastError_ = "invalid sensor_id";
+        return false;
+    }
+
+    static const char querySql[] =
+        "SELECT sensor_id, timestamp, sensor_type, value "
+        "FROM telemetry WHERE sensor_id = ? "
+        "ORDER BY timestamp ASC, telemetry_id ASC";
+    std::vector<MySqlQueryRow> rows;
+    if (!connection_->queryPrepared(
+            querySql, {MySqlParameter::string(sensorId)}, rows)) {
+        lastError_ = connection_->lastError().empty()
+            ? "database query failed" : connection_->lastError();
+        return false;
+    }
+
+    for (const MySqlQueryRow& row : rows) {
+        if (row.columns.size() != 4) {
+            lastError_ = "invalid telemetry query result";
+            records.clear();
+            return false;
+        }
+        try {
+            std::size_t consumed = 0;
+            const double value = std::stod(row.columns[3], &consumed);
+            if (consumed != row.columns[3].size() || !std::isfinite(value)) {
+                throw std::invalid_argument("invalid value");
+            }
+            TelemetryRecord record(row.columns[0], row.columns[1],
+                                   row.columns[2], value);
+            if (!record.isValid()) {
+                throw std::invalid_argument("invalid record");
+            }
+            records.push_back(std::move(record));
+        } catch (const std::exception&) {
+            lastError_ = "invalid telemetry query result";
+            records.clear();
+            return false;
+        }
+    }
+    return true;
+}
+
+bool MySqlTelemetryRepository::retrieveAllAlerts(
+    std::vector<Alert>& alerts) {
+    lastError_.clear();
+    alerts.clear();
+
+    static const char querySql[] =
+        "SELECT alert_id, sensor_id, timestamp, sensor_type, recorded_value, "
+        "minimum_threshold, maximum_threshold, severity, description "
+        "FROM alerts ORDER BY timestamp ASC, alert_id ASC";
+    std::vector<MySqlQueryRow> rows;
+    if (!connection_->queryPrepared(querySql, {}, rows)) {
+        lastError_ = connection_->lastError().empty()
+            ? "database query failed" : connection_->lastError();
+        return false;
+    }
+    for (const MySqlQueryRow& row : rows) {
+        if (row.columns.size() != 9) {
+            lastError_ = "invalid alert query result";
+            alerts.clear();
+            return false;
+        }
+        try {
+            auto number = [](const std::string& text) {
+                std::size_t consumed = 0;
+                const double value = std::stod(text, &consumed);
+                if (consumed != text.size() || !std::isfinite(value)) {
+                    throw std::invalid_argument("invalid number");
+                }
+                return value;
+            };
+            Alert alert(row.columns[0], row.columns[1], row.columns[2],
+                        row.columns[3], number(row.columns[4]),
+                        number(row.columns[5]), number(row.columns[6]),
+                        row.columns[7], row.columns[8]);
+            if (!alert.isValid()) {
+                throw std::invalid_argument("invalid alert");
+            }
+            alerts.push_back(std::move(alert));
+        } catch (const std::exception&) {
+            lastError_ = "invalid alert query result";
+            alerts.clear();
+            return false;
+        }
+    }
+    return true;
+}
+
+bool MySqlTelemetryRepository::retrieveAlertsBySensorId(
+    const std::string& sensorId,
+    std::vector<Alert>& alerts) {
+    lastError_.clear();
+    alerts.clear();
+    static const std::regex sensorIdPattern(R"(^[A-Z]{3,5}-[0-9]{6}$)");
+    if (!std::regex_match(sensorId, sensorIdPattern)) {
+        lastError_ = "invalid sensor_id";
+        return false;
+    }
+
+    static const char querySql[] =
+        "SELECT alert_id, sensor_id, timestamp, sensor_type, recorded_value, "
+        "minimum_threshold, maximum_threshold, severity, description "
+        "FROM alerts WHERE sensor_id = ? "
+        "ORDER BY timestamp ASC, alert_id ASC";
+    std::vector<MySqlQueryRow> rows;
+    if (!connection_->queryPrepared(
+            querySql, {MySqlParameter::string(sensorId)}, rows)) {
+        lastError_ = connection_->lastError().empty()
+            ? "database query failed" : connection_->lastError();
+        return false;
+    }
+
+    std::vector<Alert> all;
+    if (rows.empty()) {
+        return true;
+    }
+    MySqlQueryRow dummy;
+    (void)dummy;
+    for (const MySqlQueryRow& row : rows) {
+        if (row.columns.size() != 9) {
+            lastError_ = "invalid alert query result";
+            return false;
+        }
+        try {
+            std::size_t recordedConsumed = 0;
+            std::size_t minimumConsumed = 0;
+            std::size_t maximumConsumed = 0;
+            const double recorded = std::stod(row.columns[4], &recordedConsumed);
+            const double minimum = std::stod(row.columns[5], &minimumConsumed);
+            const double maximum = std::stod(row.columns[6], &maximumConsumed);
+            if (recordedConsumed != row.columns[4].size()
+                || minimumConsumed != row.columns[5].size()
+                || maximumConsumed != row.columns[6].size()
+                || !std::isfinite(recorded) || !std::isfinite(minimum)
+                || !std::isfinite(maximum)) {
+                throw std::invalid_argument("invalid number");
+            }
+            Alert alert(row.columns[0], row.columns[1], row.columns[2],
+                        row.columns[3], recorded, minimum, maximum,
+                        row.columns[7], row.columns[8]);
+            if (!alert.isValid()) {
+                throw std::invalid_argument("invalid alert");
+            }
+            all.push_back(std::move(alert));
+        } catch (const std::exception&) {
+            lastError_ = "invalid alert query result";
+            return false;
+        }
+    }
+    alerts.swap(all);
+    return true;
+}
+
+bool MySqlTelemetryRepository::getTelemetryBySensorId(
+    const std::string& sensorId,
+    std::vector<TelemetryRecord>& records) {
+    return retrieveTelemetryBySensorId(sensorId, records);
+}
+
+bool MySqlTelemetryRepository::getHistoricalAlerts(
+    std::vector<Alert>& alerts) {
+    return retrieveAllAlerts(alerts);
 }
 
 std::string MySqlTelemetryRepository::lastError() const {
