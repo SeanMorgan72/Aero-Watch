@@ -1,5 +1,6 @@
 #include "TelemetryRepository.h"
 #include "TelemetryRecord.h"
+#include "Alert.h"
 
 #include <gtest/gtest.h>
 
@@ -12,6 +13,7 @@ using aerowatch::MySqlConnection;
 using aerowatch::MySqlParameter;
 using aerowatch::MySqlTelemetryRepository;
 using aerowatch::TelemetryRecord;
+using aerowatch::Alert;
 
 namespace {
 
@@ -158,4 +160,113 @@ TEST(TelemetryRepositoryTests, DatabaseInitializationFailureIsReported) {
 
     EXPECT_FALSE(repository.initialize());
     EXPECT_EQ(repository.lastError(), "database select failed");
+}
+
+TEST(TelemetryRepositoryTests, InitializationCreatesAlertsTable) {
+    auto connection = std::make_unique<FakeMySqlConnection>();
+    FakeMySqlConnection* fake = connection.get();
+    MySqlTelemetryRepository repository(MySqlConfig{}, std::move(connection));
+
+    ASSERT_TRUE(repository.initialize());
+    ASSERT_GE(fake->statements.size(), 3u);
+    EXPECT_NE(fake->statements[2].find(
+                  "CREATE TABLE IF NOT EXISTS alerts"), std::string::npos);
+    EXPECT_NE(fake->statements[2].find("alert_id VARCHAR(64)"),
+              std::string::npos);
+    EXPECT_NE(fake->statements[2].find("PRIMARY KEY (alert_id)"),
+              std::string::npos);
+    EXPECT_NE(fake->statements[2].find("recorded_value DOUBLE"),
+              std::string::npos);
+    EXPECT_NE(fake->statements[2].find("severity VARCHAR(16)"),
+              std::string::npos);
+}
+
+TEST(TelemetryRepositoryTests, ValidAlertUsesPreparedInsertAndPreservesFields) {
+    auto connection = std::make_unique<FakeMySqlConnection>();
+    FakeMySqlConnection* fake = connection.get();
+    MySqlTelemetryRepository repository(MySqlConfig{}, std::move(connection));
+
+    Alert alert("ALERT-42",
+                "TEMP-000001",
+                "2026-12-23T12:00:00Z",
+                "TEMPERATURE",
+                35.5,
+                20.0,
+                30.0,
+                "HIGH",
+                "Sensor TEMP-000001 recorded value 35.5, above the maximum threshold 30.");
+
+    ASSERT_TRUE(repository.storeAlert(alert));
+    EXPECT_NE(fake->preparedSql.find("INSERT INTO alerts"),
+              std::string::npos);
+    ASSERT_EQ(fake->preparedParameters.size(), 9u);
+    EXPECT_EQ(fake->preparedParameters[0].stringValue, "ALERT-42");
+    EXPECT_EQ(fake->preparedParameters[1].stringValue, "TEMP-000001");
+    EXPECT_EQ(fake->preparedParameters[2].stringValue,
+              "2026-12-23T12:00:00Z");
+    EXPECT_EQ(fake->preparedParameters[3].stringValue, "TEMPERATURE");
+    EXPECT_DOUBLE_EQ(fake->preparedParameters[4].doubleValue, 35.5);
+    EXPECT_DOUBLE_EQ(fake->preparedParameters[5].doubleValue, 20.0);
+    EXPECT_DOUBLE_EQ(fake->preparedParameters[6].doubleValue, 30.0);
+    EXPECT_EQ(fake->preparedParameters[7].stringValue, "HIGH");
+    EXPECT_EQ(fake->preparedParameters[8].stringValue,
+              "Sensor TEMP-000001 recorded value 35.5, above the maximum threshold 30.");
+}
+
+TEST(TelemetryRepositoryTests, InvalidAlertIsRejectedWithoutDatabaseCall) {
+    auto connection = std::make_unique<FakeMySqlConnection>();
+    FakeMySqlConnection* fake = connection.get();
+    MySqlTelemetryRepository repository(MySqlConfig{}, std::move(connection));
+
+    Alert alert("ALERT-42",
+                "bad",
+                "2026-12-23T12:00:00Z",
+                "TEMPERATURE",
+                35.5,
+                20.0,
+                30.0,
+                "HIGH",
+                "description");
+
+    EXPECT_FALSE(repository.storeAlert(alert));
+    EXPECT_EQ(repository.lastError(), "invalid alert");
+    EXPECT_TRUE(fake->preparedSql.empty());
+}
+
+TEST(TelemetryRepositoryTests, AlertInsertFailureIsReported) {
+    auto connection = std::make_unique<FakeMySqlConnection>();
+    FakeMySqlConnection* fake = connection.get();
+    fake->failInsert = true;
+    MySqlTelemetryRepository repository(MySqlConfig{}, std::move(connection));
+
+    Alert alert("ALERT-42",
+                "TEMP-000001",
+                "2026-12-23T12:00:00Z",
+                "TEMPERATURE",
+                35.5,
+                20.0,
+                30.0,
+                "HIGH",
+                "description");
+
+    EXPECT_FALSE(repository.storeAlert(alert));
+    EXPECT_EQ(repository.lastError(), "database insert failed");
+}
+
+TEST(TelemetryRepositoryTests, StoreAllAlertsUsesTransaction) {
+    auto connection = std::make_unique<FakeMySqlConnection>();
+    FakeMySqlConnection* fake = connection.get();
+    MySqlTelemetryRepository repository(MySqlConfig{}, std::move(connection));
+
+    std::vector<Alert> alerts{
+        Alert("ALERT-42", "TEMP-000001",
+              "2026-12-23T12:00:00Z", "TEMPERATURE",
+              35.5, 20.0, 30.0, "HIGH", "first"),
+        Alert("ALERT-43", "PRESS-000002",
+              "2026-12-23T12:00:01Z", "PRESSURE",
+              1025.0, 980.0, 1020.0, "MEDIUM", "second")};
+
+    ASSERT_TRUE(repository.storeAllAlerts(alerts));
+    EXPECT_EQ(fake->statements[0], "START TRANSACTION");
+    EXPECT_EQ(fake->statements[1], "COMMIT");
 }
