@@ -19,7 +19,7 @@ struct MySqlConfig {
     unsigned int port = 3306;
     std::string database = "aerowatch";
     std::string username = "aerowatch";
-    std::string password;
+    std::string password = "M1C@W0rk";
 
     static MySqlConfig fromEnvironment();
 };
