@@ -18,7 +18,7 @@ struct MySqlConfig {
     std::string host = "127.0.0.1";
     unsigned int port = 3306;
     std::string database = "aerowatch";
-    std::string username = "aerowatch";
+    std::string username = "django_user";
     std::string password = "M1C@W0rk";
 
     static MySqlConfig fromEnvironment();
